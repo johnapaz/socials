@@ -107,7 +107,7 @@ export async function enrichSaves(env, ids, { model = createModel(env), now = ()
   let rows;
   if (ids === null) {
     ({ results: rows } = await db
-      .prepare('SELECT s.*, m.themes_edited, m.themes AS current_themes FROM saves s JOIN save_meta m ON m.save_id = s.id WHERE s.removed_at IS NULL AND m.enriched_at IS NULL ORDER BY s.id LIMIT ?')
+      .prepare('SELECT s.*, m.themes_edited, m.themes AS current_themes, m.gist AS current_gist, m.next_step AS current_next_step, m.effort_min AS current_effort_min FROM saves s JOIN save_meta m ON m.save_id = s.id WHERE s.removed_at IS NULL AND m.enriched_at IS NULL ORDER BY s.id LIMIT ?')
       .bind(limit)
       .all());
   } else {
@@ -117,7 +117,7 @@ export async function enrichSaves(env, ids, { model = createModel(env), now = ()
     for (let i = 0; i < ids.length; i += 90) {
       const slice = ids.slice(i, i + 90);
       const { results } = await db
-        .prepare(`SELECT s.*, m.themes_edited, m.themes AS current_themes FROM saves s JOIN save_meta m ON m.save_id = s.id WHERE s.id IN (${slice.map(() => '?').join(',')})`)
+        .prepare(`SELECT s.*, m.themes_edited, m.themes AS current_themes, m.gist AS current_gist, m.next_step AS current_next_step, m.effort_min AS current_effort_min FROM saves s JOIN save_meta m ON m.save_id = s.id WHERE s.id IN (${slice.map(() => '?').join(',')})`)
         .bind(...slice)
         .all();
       rows.push(...results);
@@ -139,13 +139,26 @@ export async function enrichSaves(env, ids, { model = createModel(env), now = ()
     for (let row = queue.shift(); row; row = queue.shift()) {
       try {
         const out = cleanEnrichment(await model(SYSTEM, userMessage(row, { spaces, themes })), { spaceIds });
-        const keepThemes = row.themes_edited ? row.current_themes : JSON.stringify(out.themes);
+        // The model call can take seconds, and John may edit the card meanwhile. Each field the
+        // owner can edit is written only if it still holds the value read before the call, and
+        // themes he has edited are never replaced. Checked in the one UPDATE, so it is atomic.
         await db
           .prepare(
-            `UPDATE save_meta SET gist = ?, next_step = ?, effort_min = ?, themes = ?, project_matches = ?, tools = ?,
-               enriched_at = ?, model = ?, enrich_error = NULL, updated_at = ? WHERE save_id = ?`,
+            `UPDATE save_meta SET
+               gist = CASE WHEN gist IS ? THEN ? ELSE gist END,
+               next_step = CASE WHEN next_step IS ? THEN ? ELSE next_step END,
+               effort_min = CASE WHEN effort_min IS ? THEN ? ELSE effort_min END,
+               themes = CASE WHEN themes_edited = 1 THEN themes ELSE ? END,
+               project_matches = ?, tools = ?, enriched_at = ?, model = ?, enrich_error = NULL, updated_at = ?
+             WHERE save_id = ?`,
           )
-          .bind(out.gist, out.next_step, out.effort_min, keepThemes, JSON.stringify(out.project_matches), JSON.stringify(out.tools), now(), MODEL, now(), row.id)
+          .bind(
+            row.current_gist, out.gist,
+            row.current_next_step, out.next_step,
+            row.current_effort_min, out.effort_min,
+            JSON.stringify(out.themes),
+            JSON.stringify(out.project_matches), JSON.stringify(out.tools), now(), MODEL, now(), row.id,
+          )
           .run();
         for (const t of out.themes) if (!themes.includes(t)) themes.push(t);
         enriched++;

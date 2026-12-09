@@ -59,6 +59,31 @@ test('enrichSaves fills every card, keeps edited themes, and records failures', 
   assert.equal(again.enriched, 1);
 });
 
+test('edits made while the model is thinking are kept', async () => {
+  const app = makeApp();
+  const env = makeEnv();
+  await sync(app, env, [item({ code: 'Race0001' })]);
+  const [save] = (await call(app, env, '/api/socials/owner/threads/saves', { owner: true })).data.items;
+  const model = async () => {
+    // John renames a theme and rewrites the gist while the request is pending.
+    const edit = await call(app, env, `/api/socials/owner/threads/saves/${save.id}`, { method: 'PATCH', owner: true, body: { themes: ['owner theme'], gist: 'My own gist' } });
+    assert.equal(edit.status, 200);
+    return { gist: 'Model gist', next_step: 'Model step', effort_min: 5, themes: ['model theme'], project_matches: [], tools: [] };
+  };
+  assert.equal((await enrichSaves(env, [save.id], { model, targets })).enriched, 1);
+  const after = (await call(app, env, '/api/socials/owner/threads/saves', { owner: true })).data.items[0];
+  assert.deepEqual(after.meta.themes, ['owner theme']);
+  assert.equal(after.meta.themesEdited, true);
+  assert.equal(after.meta.gist, 'My own gist');
+  assert.equal(after.meta.nextStep, 'Model step', 'untouched fields are still filled');
+  // An explicit re-summary with no edits in between does replace the gist.
+  const again = await enrichSaves(env, [save.id], { model: async () => ({ gist: 'Fresh gist', next_step: 'Fresh step', effort_min: 3, themes: ['x'], project_matches: [], tools: [] }), targets });
+  assert.equal(again.enriched, 1);
+  const fresh = (await call(app, env, '/api/socials/owner/threads/saves', { owner: true })).data.items[0];
+  assert.equal(fresh.meta.gist, 'Fresh gist');
+  assert.deepEqual(fresh.meta.themes, ['owner theme'], 'edited themes survive a re-summary');
+});
+
 test('enriching more than 100 explicit ids stays within D1 parameter limits', async () => {
   const app = makeApp();
   const env = makeEnv();
