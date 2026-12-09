@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { cleanEnrichment, enrichSaves } from '../src/enrich.mjs';
+import { cleanEnrichment, enrichSaves, retryDelayMs } from '../src/enrich.mjs';
 import { buildToolbox, toolKey } from '../src/similarity.mjs';
 import { call, item, makeApp, makeEnv, sync } from './helpers.mjs';
 
@@ -54,9 +54,11 @@ test('enrichSaves fills every card, keeps edited themes, and records failures', 
   }
   assert.deepEqual(after.find((s) => s.code === 'Enrich002').meta.themes, ['mine']);
   assert.match(after.find((s) => s.code === 'Enrich003').meta.enrichError, /529/);
-  // Re-running retries only what is still missing.
-  const again = await enrichSaves(env, null, { model: async () => ({ gist: 'g', next_step: 's', effort_min: 3, themes: ['t'], project_matches: [], tools: [] }), targets });
-  assert.equal(again.enriched, 1);
+  // A failed save waits before an automatic retry, then is retried; nothing else is redone.
+  const ok = async () => ({ gist: 'g', next_step: 's', effort_min: 3, themes: ['t'], project_matches: [], tools: [] });
+  assert.equal((await enrichSaves(env, null, { model: ok, targets })).enriched, 0, 'not due yet');
+  const later = () => new Date(Date.now() + 2 * 3_600_000).toISOString();
+  assert.equal((await enrichSaves(env, null, { model: ok, targets, now: later })).enriched, 1);
 });
 
 test('edits made while the model is thinking are kept', async () => {
@@ -82,6 +84,40 @@ test('edits made while the model is thinking are kept', async () => {
   const fresh = (await call(app, env, '/api/socials/owner/threads/saves', { owner: true })).data.items[0];
   assert.equal(fresh.meta.gist, 'Fresh gist');
   assert.deepEqual(fresh.meta.themes, ['owner theme'], 'edited themes survive a re-summary');
+});
+
+test('saves that keep failing back off and never hold up newer saves', async () => {
+  const app = makeApp();
+  const env = makeEnv();
+  // 5 early saves the model always refuses, then 5 newer ones it can summarise; batches of 5.
+  const items = [...Array.from({ length: 5 }, (_, i) => item({ code: `Refuse${i}`, text: `refuse ${i}` })), ...Array.from({ length: 5 }, (_, i) => item({ code: `Fine${i}`, text: `fine ${i}` }))];
+  await sync(app, env, items);
+  const model = async (system, content) => {
+    if (content.includes('refuse')) throw new Error('model refused');
+    return { gist: 'g', next_step: 's', effort_min: 3, themes: ['t'], project_matches: [], tools: [] };
+  };
+  let clock = Date.parse('2026-12-09T00:00:00Z');
+  const now = () => new Date(clock).toISOString();
+  const first = await enrichSaves(env, null, { model, targets, now, limit: 5 });
+  assert.equal(first.enriched, 0);
+  assert.equal(first.errors.length, 5);
+  // The next run, even a minute later, moves on to the newer saves instead of the same five.
+  clock += 60_000;
+  const second = await enrichSaves(env, null, { model, targets, now, limit: 5 });
+  assert.equal(second.enriched, 5);
+  // The refused ones come back after their backoff, and wait longer each time.
+  clock += 60_000;
+  assert.equal((await enrichSaves(env, null, { model, targets, now, limit: 5 })).enriched, 0, 'not due yet: nothing runs');
+  clock += retryDelayMs(1);
+  assert.equal((await enrichSaves(env, null, { model, targets, now, limit: 5 })).errors.length, 5);
+  const { results } = await env.DB.prepare("SELECT enrich_attempts, enrich_retry_at FROM save_meta m JOIN saves s ON s.id = m.save_id WHERE s.post_code LIKE 'Refuse%'").all();
+  assert.ok(results.every((r) => r.enrich_attempts === 2 && Date.parse(r.enrich_retry_at) === clock + retryDelayMs(2)));
+  assert.equal(retryDelayMs(2), 2 * retryDelayMs(1));
+  assert.equal(retryDelayMs(30), 7 * 24 * 3_600_000, 'capped at a week');
+  // "Summarise" on one card ignores the backoff.
+  const refused = await env.DB.prepare("SELECT id FROM saves WHERE post_code = 'Refuse0'").first();
+  const direct = await enrichSaves(env, [refused.id], { model: async () => ({ gist: 'g', next_step: 's', effort_min: 3, themes: ['t'], project_matches: [], tools: [] }), targets, now });
+  assert.equal(direct.enriched, 1);
 });
 
 test('enriching more than 100 explicit ids stays within D1 parameter limits', async () => {

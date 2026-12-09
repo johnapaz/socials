@@ -100,6 +100,14 @@ async function existingThemes(db) {
   return [...counts].sort((a, b) => b[1] - a[1]).slice(0, 40).map(([t]) => t);
 }
 
+// Automatic runs (hourly, "Summarise all") take never-tried saves first. A save that fails waits
+// 1 h, 2 h, 4 h … (at most a week) before an automatic retry; "Summarise" on the card always tries.
+export const RETRY_BASE_MS = 3_600_000;
+export const RETRY_MAX_MS = 7 * 24 * 3_600_000;
+export const retryDelayMs = (attempts) => Math.min(RETRY_MAX_MS, RETRY_BASE_MS * 2 ** Math.max(0, attempts - 1));
+// Saves due for an automatic summary now. Bind the current ISO time for the one parameter.
+export const PENDING = 's.removed_at IS NULL AND m.enriched_at IS NULL AND (m.enrich_retry_at IS NULL OR m.enrich_retry_at <= ?)';
+
 // Enriches the given save ids (or, with ids = null, up to `limit` saves never enriched).
 export async function enrichSaves(env, ids, { model = createModel(env), now = () => new Date().toISOString(), limit = 25, targets } = {}) {
   if (!model) return { enriched: 0, skipped: 'ANTHROPIC_API_KEY not set' };
@@ -107,8 +115,12 @@ export async function enrichSaves(env, ids, { model = createModel(env), now = ()
   let rows;
   if (ids === null) {
     ({ results: rows } = await db
-      .prepare('SELECT s.*, m.themes_edited, m.themes AS current_themes, m.gist AS current_gist, m.next_step AS current_next_step, m.effort_min AS current_effort_min FROM saves s JOIN save_meta m ON m.save_id = s.id WHERE s.removed_at IS NULL AND m.enriched_at IS NULL ORDER BY s.id LIMIT ?')
-      .bind(limit)
+      .prepare(
+        `SELECT s.*, m.themes_edited, m.themes AS current_themes, m.gist AS current_gist, m.next_step AS current_next_step, m.effort_min AS current_effort_min, m.enrich_attempts
+         FROM saves s JOIN save_meta m ON m.save_id = s.id
+         WHERE ${PENDING} ORDER BY m.enrich_attempts, s.id LIMIT ?`,
+      )
+      .bind(now(), limit)
       .all());
   } else {
     if (!ids.length) return { enriched: 0 };
@@ -117,7 +129,7 @@ export async function enrichSaves(env, ids, { model = createModel(env), now = ()
     for (let i = 0; i < ids.length; i += 90) {
       const slice = ids.slice(i, i + 90);
       const { results } = await db
-        .prepare(`SELECT s.*, m.themes_edited, m.themes AS current_themes, m.gist AS current_gist, m.next_step AS current_next_step, m.effort_min AS current_effort_min FROM saves s JOIN save_meta m ON m.save_id = s.id WHERE s.id IN (${slice.map(() => '?').join(',')})`)
+        .prepare(`SELECT s.*, m.themes_edited, m.themes AS current_themes, m.gist AS current_gist, m.next_step AS current_next_step, m.effort_min AS current_effort_min, m.enrich_attempts FROM saves s JOIN save_meta m ON m.save_id = s.id WHERE s.id IN (${slice.map(() => '?').join(',')})`)
         .bind(...slice)
         .all();
       rows.push(...results);
@@ -149,7 +161,7 @@ export async function enrichSaves(env, ids, { model = createModel(env), now = ()
                next_step = CASE WHEN next_step IS ? THEN ? ELSE next_step END,
                effort_min = CASE WHEN effort_min IS ? THEN ? ELSE effort_min END,
                themes = CASE WHEN themes_edited = 1 THEN themes ELSE ? END,
-               project_matches = ?, tools = ?, enriched_at = ?, model = ?, enrich_error = NULL, updated_at = ?
+               project_matches = ?, tools = ?, enriched_at = ?, model = ?, enrich_error = NULL, enrich_attempts = 0, enrich_retry_at = NULL, updated_at = ?
              WHERE save_id = ?`,
           )
           .bind(
@@ -164,7 +176,12 @@ export async function enrichSaves(env, ids, { model = createModel(env), now = ()
         enriched++;
       } catch (error) {
         errors.push({ id: row.id, error: String(error?.message ?? error).slice(0, 200) });
-        await db.prepare('UPDATE save_meta SET enrich_error = ?, updated_at = ? WHERE save_id = ?').bind(String(error?.message ?? error).slice(0, 200), now(), row.id).run();
+        const attempts = (row.enrich_attempts ?? 0) + 1;
+        const retryAt = new Date(Date.parse(now()) + retryDelayMs(attempts)).toISOString();
+        await db
+          .prepare('UPDATE save_meta SET enrich_error = ?, enrich_attempts = ?, enrich_retry_at = ?, updated_at = ? WHERE save_id = ?')
+          .bind(String(error?.message ?? error).slice(0, 200), attempts, retryAt, now(), row.id)
+          .run();
       }
     }
   }

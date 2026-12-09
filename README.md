@@ -41,7 +41,7 @@ That serves `http://localhost:8787/threads/` with synthetic data, a fake Voy and
 | Command (in `worker/`) | Checks |
 | --- | --- |
 | `npm run check` | Syntax of every file, extension manifest and pinned ID, deploy config |
-| `npm test` | API, auth (real RS256 tokens), sync and removal guard, privacy, feed, enrichment rules, Voy idempotency, week keys across time zones (38 tests) |
+| `npm test` | API, auth (real RS256 tokens), sync and removal guard, privacy, feed, enrichment rules, Voy idempotency, week keys across time zones, enrichment backoff (39 tests) |
 | `npm run test:browser` | Harvester on a virtualized fixture; the real extension's Sync flow end to end; layouts at 360 and 900 px, light and dark; two-tap Voy; board drag and keyboard; axe |
 | `npm run test:lighthouse` | Lighthouse accessibility ≥ 95 on the feed, shelf and workspace (mobile and desktop) |
 
@@ -58,6 +58,6 @@ Bluesky is the next source. Same Worker, same tables, a `/bluesky` tab:
 1. **Feed.** `app.bsky.feed.getAuthorFeed` on the public AppView (`public.api.bsky.app`) needs no credentials for John's own public posts. Map posts and replies into `posts` with a `source` column (`threads`, `bluesky`), and reuse the cron and stats. Likes, reposts and replies come with each post; Bluesky has no view counts.
 2. **Saved.** Bluesky bookmarks are private and need a signed-in session, so they follow the Threads rule: no stored credentials. Add a content script for `bsky.app/saved` to the same extension, using the same quick/full harvest and the same sync endpoint with `source: "bluesky"`.
 3. **Public shelf.** Use Bluesky's official embed (`embed.bsky.app`, `blockquote.bluesky-embed`) in place of the Threads embed. Add its hosts to the CSP.
-4. **Schema.** Migration `0002`: add `source` to `posts`, `saves` and `sync_runs`; make `post_code` unique per source. Enrichment, statuses, views and Voy actions work unchanged.
+4. **Schema.** Migration `0003`: add `source` to `posts`, `saves` and `sync_runs`; make `post_code` unique per source. Enrichment, statuses, views and Voy actions work unchanged.
 
 Open question for John then: whether Bluesky posts join the same Feed (with a source filter) or get their own tab.

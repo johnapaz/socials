@@ -297,8 +297,11 @@ export function createSaved({ root, mode, onSignedOut }) {
         const r = await api('/api/socials/owner/threads/enrich', { method: 'POST', body: {} });
         state.enriching = `${r.remaining} left`;
         renderSyncbar();
+        if (r.retryingLater) state.retryingLater = r.retryingLater;
         if (!r.remaining || !r.enriched) break;
       }
+      if (state.retryingLater) toast(`${state.retryingLater} couldn’t be summarised yet; they’ll be retried automatically, or use Summarise on the card.`);
+      state.retryingLater = 0;
       await loadOwner();
     } catch (error) {
       handleError(error, 'Summaries stopped');

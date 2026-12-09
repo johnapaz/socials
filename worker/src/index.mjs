@@ -1,7 +1,7 @@
 // Socials Worker: /threads front end, /api/socials/public/* (open), /api/socials/owner/* (Access + JWT).
 import { withSecurityHeaders } from './security.mjs';
 import { createAuth } from './auth.mjs';
-import { enrichSaves } from './enrich.mjs';
+import { PENDING, enrichSaves } from './enrich.mjs';
 import { feedStats, listFeed, maybeRefreshToken, refreshFeed } from './feed.mjs';
 import { HttpError, errorResponse, json, nowIso, readJson } from './http.mjs';
 import { getOwnerSave, listOwnerSaves, listPublicShelf, patchSave, renameTheme } from './saves.mjs';
@@ -87,8 +87,12 @@ async function ownerRoute(request, env, ctx, path, deps) {
     requireWriteOrigin(request, env);
     const result = await deps.enrich(env, null);
     if (result.skipped) throw new HttpError(503, 'enrichment_not_configured', result.skipped);
-    const remaining = await db.prepare('SELECT COUNT(*) AS n FROM saves s JOIN save_meta m ON m.save_id = s.id WHERE s.removed_at IS NULL AND m.enriched_at IS NULL').first();
-    return json({ ...result, remaining: remaining?.n ?? 0 });
+    const nowIso = new Date().toISOString();
+    const counts = await db
+      .prepare(`SELECT SUM(CASE WHEN ${PENDING} THEN 1 ELSE 0 END) AS remaining, SUM(CASE WHEN s.removed_at IS NULL AND m.enriched_at IS NULL AND m.enrich_retry_at > ? THEN 1 ELSE 0 END) AS later FROM saves s JOIN save_meta m ON m.save_id = s.id`)
+      .bind(nowIso, nowIso)
+      .first();
+    return json({ ...result, remaining: counts?.remaining ?? 0, retryingLater: counts?.later ?? 0 });
   }
   if (path === '/threads/toolbox' && method === 'GET') {
     const saves = await listOwnerSaves(db);
