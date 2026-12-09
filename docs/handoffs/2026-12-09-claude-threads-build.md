@@ -39,6 +39,11 @@ Agent: claude · Branch `claude/fervent-brown-zqgio8` · [johnapaz/socials#1](ht
   - Taking the sync lock is serialised in the service worker, so two tabs can never both be allowed to scroll; a retried sync repairs missing metadata rows.
   - "Acted on this week" counts Voy actions completed this week, the same definition as the total.
   - After a sync, the workspace reloads every 5 s (up to 3 min) while new cards wait for their background summary.
+  - A re-summary that fails keeps the old summary and is retried automatically after its backoff.
+  - A send to Voy claims its card first (migration `0003_action_claim`), so two tabs can't both write to Voy; a crashed claim expires after 2 minutes.
+  - Note and themes fields keep unsaved text, focus and caret across redraws; a field counts as saved only once the server accepts it, and a failed save retries when the field is left.
+  - Saves of one field run in order (a change back included), so the newest edit always lands last.
+  - Edits apply to the current copy of a card after a background reload.
 - **Production address** (John, 2026-12-09): `johnapaz.com/socials`. Every path moved under `/socials/` (page, sign-in, API), and the extension only bridges and accepts Sync requests under `/socials/`. See [ADR 0002](../decisions/0002-production-address.md). The staging health bypass app was moved to `/socials/api/health`.
 - **Production resources** (created 2026-12-09 under John's overnight go-ahead): D1 `socials-production` (`c179150a-…`), Access "Socials owner" and "Socials health (bypass)" on `johnapaz.com/socials/...`. IDs are in `wrangler.jsonc`; migrations are applied by the deploy workflow on its first production run.
 - **Not deployed, and why:** the Worker bundle (2 MB with the Anthropic SDK) is too large to upload through the Cloudflare connector, this session's proxy blocks writing GitHub Actions secrets, and using a temporary Cloudflare token from the container was refused by the session's permission check. That token was deleted unused. The deploy workflow now skips with a warning on `main` until the secrets exist.
@@ -53,8 +58,8 @@ Agent: claude · Branch `claude/fervent-brown-zqgio8` · [johnapaz/socials#1](ht
 | --- | --- |
 | Staging deploy | Repository secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` (John). Once they're set, merging to `main`, or running **Deploy** by hand, migrates D1, deploys, and checks the served version. |
 | Feed data, summaries, Voy push on staging | Worker secrets `THREADS_TOKEN`, `ANTHROPIC_API_KEY`, `VOY_ASSISTANT_KEY` ([setup](../setup.md) steps 3–5). |
-| Add as resource | Merge and release of Voy #150 (owner decision: Voy contract change). |
-| Production | Address decided: `johnapaz.com/socials` ([ADR 0002](../decisions/0002-production-address.md)). Needs John's go-ahead to proxy the apex records (whole-site change), then a production D1 and Access apps. |
+| Add as resource | John's answer on keeping path and query case in link keys, then merge and release of Voy #150 (owner decision: Voy contract change). |
+| Production | Address decided: `johnapaz.com/socials` ([ADR 0002](../decisions/0002-production-address.md)); D1 and Access apps exist. Needs the deploy secrets, then John's go-ahead to proxy the apex records (a whole-site change). |
 | Real-world sync | Loading the extension in John's Chrome. Never run against the real threads.com yet. |
 
 ## Unverified
