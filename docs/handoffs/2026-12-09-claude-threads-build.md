@@ -7,8 +7,8 @@ Agent: claude · Branch `claude/fervent-brown-zqgio8` · [johnapaz/socials#1](ht
 - Phases 0–5 are built. See [README](../../README.md), [ADR 0001](../decisions/0001-architecture.md), [sync](../sync.md) and [setup](../setup.md).
 - **Checks**, run in the cloud container. GitHub CI passes `npm run check`, `npm test` and the browser and Lighthouse jobs; the CI run on #1 succeeded.
   - `npm run check`: passed.
-  - `npm test`: 41 passed.
-  - `npm run test:browser`: 26 passed. The real extension's Sync flow finishes end to end in about 24 s against a synthetic Threads page.
+  - `npm test`: 42 passed.
+  - `npm run test:browser`: 27 passed. The real extension's Sync flow finishes end to end in about 24 s against a synthetic Threads page.
   - `npm run test:lighthouse`: accessibility 100 on all six pages.
 - **Voy `associateLink`** ([#150](https://github.com/johnapaz/voy/pull/150)):
   - Backend tests: 170 of 172 pass. The 2 failures also fail on `main` in a shallow clone.
@@ -21,6 +21,8 @@ Agent: claude · Branch `claude/fervent-brown-zqgio8` · [johnapaz/socials#1](ht
   - When the owner sign-in expires, the workspace, open dialogs and cached saves are cleared before the public shelf shows.
   - Owner requests that resolve after sign-out, or after switching to visitor view, are dropped (a session epoch), so no private dialog or data comes back.
   - A shelf response that lands after a newer render (visitor view and straight back) is dropped.
+  - Access signing keys are cached across requests (10 min; one download for concurrent misses; unknown key ids refetch at most every 30 s).
+  - Toolbox rebuilds after any reload of the saves.
   - Search and theme filters apply to the Deck.
   - Enrichment never overwrites an edit John makes while the model request is pending (checked inside the one UPDATE).
   - Week grouping uses the viewer's local Monday in every time zone.

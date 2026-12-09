@@ -9,6 +9,19 @@ import { HttpError } from './http.mjs';
 
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
 const KEY_CACHE_MS = 10 * 60 * 1000;
+// An unknown key id forces a refetch (Access rotated its keys), but at most this often, so forged
+// tokens can't make every request download the certificates.
+const FORCED_REFRESH_MS = 30 * 1000;
+// Signing keys outlive a single request: one cache per fetch implementation and Access team,
+// shared by every createAuth() in this isolate. Concurrent misses share one download.
+const KEY_CACHES = new WeakMap();
+function sharedCache(fetchImpl, teamDomain) {
+  let byTeam = KEY_CACHES.get(fetchImpl);
+  if (!byTeam) KEY_CACHES.set(fetchImpl, (byTeam = new Map()));
+  let cache = byTeam.get(teamDomain);
+  if (!cache) byTeam.set(teamDomain, (cache = { at: 0, keys: new Map(), pending: null }));
+  return cache;
+}
 const SKEW_SECONDS = 60;
 
 const b64urlBytes = (s) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - (s.length % 4)) % 4)), (c) => c.charCodeAt(0));
@@ -27,10 +40,7 @@ export function createAuth(env, { fetchImpl = fetch, nowSeconds = () => Math.flo
   const owner = env.OWNER_EMAIL?.trim().toLowerCase() || null;
   const teamDomain = env.ACCESS_TEAM_DOMAIN?.trim().replace(/\/$/, '') || null;
   const audience = env.ACCESS_AUD?.trim() || null;
-  let keyCache = { at: 0, keys: new Map() };
-
-  async function keys(force = false) {
-    if (!force && keyCache.keys.size && Date.now() - keyCache.at < KEY_CACHE_MS) return keyCache.keys;
+  async function download() {
     const response = await fetchImpl(`${teamDomain}/cdn-cgi/access/certs`, { redirect: 'manual' });
     if (!response.ok) throw new HttpError(503, 'access_keys_unavailable');
     const { keys: jwks = [] } = await response.json();
@@ -39,8 +49,24 @@ export function createAuth(env, { fetchImpl = fetch, nowSeconds = () => Math.flo
       if (jwk.kty !== 'RSA' || !jwk.kid) continue;
       map.set(jwk.kid, await crypto.subtle.importKey('jwk', jwk, { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['verify']));
     }
-    keyCache = { at: Date.now(), keys: map };
     return map;
+  }
+
+  async function keys(force = false) {
+    const cache = sharedCache(fetchImpl, teamDomain);
+    const age = Date.now() - cache.at;
+    const fresh = cache.keys.size && age < KEY_CACHE_MS;
+    if (fresh && (!force || age < FORCED_REFRESH_MS)) return cache.keys;
+    if (!cache.pending) {
+      cache.pending = download()
+        .then((map) => {
+          cache.keys = map;
+          cache.at = Date.now();
+          return map;
+        })
+        .finally(() => (cache.pending = null));
+    }
+    return cache.pending;
   }
 
   async function verify(token) {

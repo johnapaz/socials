@@ -183,6 +183,25 @@ test('a slow shelf response never replaces the workspace after switching back to
   await context.close();
 });
 
+test('Toolbox reflects new data after the saves reload', async () => {
+  const { page, context } = await open({ owner: true, hash: '#saved' });
+  await page.getByText('Toolbox', { exact: true }).click();
+  await page.locator('.view').getByText(/Collecting tools…/).waitFor({ state: 'detached' });
+  assert.equal(await page.getByText('Synthetic Toolbox Probe').count(), 0);
+  // Data changes on the server (as a sync or a summary would), then the saves reload.
+  const { tools } = await dev.env.DB.prepare('SELECT tools FROM save_meta WHERE save_id = 2').first();
+  await dev.env.DB.prepare('UPDATE save_meta SET tools = ? WHERE save_id = 2').bind(JSON.stringify([...JSON.parse(tools ?? '[]'), { name: 'Synthetic Toolbox Probe', url: 'https://probe.example.org/' }])).run();
+  try {
+    await page.getByLabel('Show unsaved').check(); // reloads the saves
+    await page.getByText('Deck', { exact: true }).click();
+    await page.getByText('Toolbox', { exact: true }).click();
+    await page.getByText('Synthetic Toolbox Probe').first().waitFor({ timeout: 5000 });
+  } finally {
+    await dev.env.DB.prepare('UPDATE save_meta SET tools = ? WHERE save_id = 2').bind(tools).run();
+    await context.close();
+  }
+});
+
 test('search narrows the deck, and clearing it brings the cards back', async () => {
   const { page, context } = await open({ owner: true, hash: '#saved' });
   await page.getByText('Deck', { exact: true }).click();

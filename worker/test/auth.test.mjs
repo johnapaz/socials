@@ -80,3 +80,36 @@ test('local-dev mode only answers on localhost', async () => {
   await rejects(auth.requireOwner(remote), 403);
   await rejects(auth.requireOwner(new Request('http://localhost:8787/x')), 401);
 });
+
+test('signing keys are cached across requests and auth instances, and refetched on rotation', async () => {
+  const k1 = await keyPair('k1');
+  const k2 = await keyPair('k2');
+  let published = [k1.jwk];
+  let downloads = 0;
+  const fetchImpl = async () => {
+    downloads++;
+    return new Response(JSON.stringify({ keys: published }), { status: 200 });
+  };
+  const env = { AUTH_MODE: 'access', OWNER_EMAIL: OWNER, ACCESS_TEAM_DOMAIN: TEAM, ACCESS_AUD: AUD };
+  const req = (token) => new Request('https://socials.example.com/api/socials/owner/status', { headers: { 'cf-access-jwt-assertion': token } });
+  const token1 = await sign(k1.pair, 'k1', good());
+  // A new auth per request, as the Worker does; concurrent first requests share one download.
+  await Promise.all([1, 2, 3].map(() => createAuth(env, { fetchImpl, nowSeconds: () => NOW }).requireOwner(req(token1))));
+  for (let i = 0; i < 5; i++) await createAuth(env, { fetchImpl, nowSeconds: () => NOW }).requireOwner(req(token1));
+  assert.equal(downloads, 1);
+  // A forged token with an unknown key id cannot force a download on every request.
+  const forged = await sign(k2.pair, 'k9', good());
+  for (let i = 0; i < 3; i++) await rejects(createAuth(env, { fetchImpl, nowSeconds: () => NOW }).requireOwner(req(forged)), 401);
+  assert.equal(downloads, 1, 'unknown key ids within 30 s use the cache');
+  // After a rotation, a token with the new key id is accepted once the throttle allows a refetch.
+  published = [k1.jwk, k2.jwk];
+  const realNow = Date.now;
+  Date.now = () => realNow() + 31_000;
+  try {
+    const token2 = await sign(k2.pair, 'k2', good());
+    assert.deepEqual(await createAuth(env, { fetchImpl, nowSeconds: () => NOW }).requireOwner(req(token2)), { email: OWNER });
+    assert.equal(downloads, 2);
+  } finally {
+    Date.now = realNow;
+  }
+});

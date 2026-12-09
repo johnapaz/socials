@@ -41,7 +41,7 @@ That serves `http://localhost:8787/threads/` with synthetic data, a fake Voy and
 | Command (in `worker/`) | Checks |
 | --- | --- |
 | `npm run check` | Syntax of every file, extension manifest and pinned ID, deploy config |
-| `npm test` | API, auth (real RS256 tokens), sync and removal guard, privacy, feed, enrichment rules, Voy idempotency, week keys across time zones, enrichment backoff, DST-safe week stats (41 tests) |
+| `npm test` | API, auth (real RS256 tokens), sync and removal guard, privacy, feed, enrichment rules, Voy idempotency, week keys across time zones, enrichment backoff, DST-safe week stats (42 tests) |
 | `npm run test:browser` | Harvester on a virtualized fixture; the real extension's Sync flow end to end; layouts at 360 and 900 px, light and dark; two-tap Voy; board drag and keyboard; axe |
 | `npm run test:lighthouse` | Lighthouse accessibility ≥ 95 on the feed, shelf and workspace (mobile and desktop) |
 

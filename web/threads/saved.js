@@ -114,6 +114,7 @@ export function createSaved({ root, mode, onSignedOut }) {
     const [savesRes, status] = await Promise.all([api(`/api/socials/owner/threads/saves${state.includeRemoved ? '?includeRemoved=1' : ''}`), api('/api/socials/owner/status')]);
     if (e !== epoch) return; // signed out while loading
     state.saves = savesRes.items;
+    state.toolbox = null; // derived from the saves; rebuilt the next time Toolbox is shown
     state.status = status;
     state.lastRunId = Math.max(state.lastRunId, status.sync.last?.id ?? 0);
     if (status.configured.voy && !state.targets) {
@@ -450,6 +451,7 @@ export function createSaved({ root, mode, onSignedOut }) {
       const r = await api(`/api/socials/owner/threads/saves/${save.id}/enrich`, { method: 'POST', body: {} });
       if (e !== epoch) return;
       Object.assign(save, r.save);
+      state.toolbox = null; // the card's tools may have changed
       announce('Summary updated');
       renderAll({ keepDeck: true });
     } catch (error) {
