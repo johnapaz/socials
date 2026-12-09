@@ -386,3 +386,45 @@ test('cards summarised in the background after a sync update without a reload', 
     await context.close();
   }
 });
+
+test('a note being typed survives a background summary landing, and saves when the field is left', async () => {
+  const target = await dev.env.DB.prepare('SELECT save_id, gist, next_step, enriched_at FROM save_meta WHERE next_step IS NOT NULL ORDER BY save_id DESC LIMIT 1').first();
+  await dev.env.DB.prepare('UPDATE save_meta SET gist = NULL, next_step = NULL, enriched_at = NULL, enrich_error = NULL WHERE save_id = ?').bind(target.save_id).run();
+  const { page, context } = await open({ owner: true, hash: '#saved' });
+  await page.route('**/socials/api/owner/status', async (route) => {
+    const response = await route.fetch();
+    const body = await response.json();
+    await route.fulfill({ response, json: { ...body, configured: { ...body.configured, anthropic: true } } });
+  });
+  let opened;
+  try {
+    await page.reload();
+    await page.getByText('Board', { exact: true }).click();
+    await page.locator('.card .open').first().click();
+    const note = page.locator('.detail-pane textarea').first();
+    const key = await note.getAttribute('data-draft');
+    opened = { id: Number(key.split(':')[0]), before: (await dev.env.DB.prepare('SELECT private_note FROM save_meta WHERE save_id = ?').bind(Number(key.split(':')[0])).first()).private_note };
+    await note.click();
+    await note.press('End');
+    await note.pressSequentially(' half-typed draft');
+    const typed = await note.inputValue();
+    // A sync finishes and a summary lands while the note is still being typed: the page redraws.
+    await page.evaluate(() => window.postMessage({ source: 'socials-extension', type: 'sync-done', summary: { found: 1, new: 1 } }, location.origin));
+    await page.getByText(/Sync finished: 1 found, 1 new/).first().waitFor();
+    await dev.env.DB.prepare('UPDATE save_meta SET gist = ?, next_step = ?, enriched_at = ? WHERE save_id = ?').bind(target.gist, target.next_step, target.enriched_at ?? new Date().toISOString(), target.save_id).run();
+    await page.getByText(`Next: ${target.next_step}`).first().waitFor({ timeout: 15_000 });
+    const after = page.locator(`.detail-pane textarea[data-draft="${key}"]`);
+    assert.equal(await after.inputValue(), typed, 'the unsaved text is still there');
+    assert.equal(await page.evaluate(() => document.activeElement?.dataset?.draft), key, 'and still has focus');
+    // Typing on, then leaving the field, saves the whole note.
+    await page.keyboard.type(' more');
+    await page.keyboard.press('Tab');
+    await page.getByText('Private note saved').first().waitFor({ timeout: 5000 });
+    const saved = await dev.env.DB.prepare('SELECT private_note FROM save_meta WHERE save_id = ?').bind(opened.id).first();
+    assert.equal(saved.private_note, `${typed} more`.trim());
+  } finally {
+    await dev.env.DB.prepare('UPDATE save_meta SET gist = ?, next_step = ?, enriched_at = ? WHERE save_id = ?').bind(target.gist, target.next_step, target.enriched_at, target.save_id).run();
+    if (opened) await dev.env.DB.prepare('UPDATE save_meta SET private_note = ? WHERE save_id = ?').bind(opened.before, opened.id).run();
+    await context.close();
+  }
+});

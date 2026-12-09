@@ -421,7 +421,7 @@ export function createSaved({ root, mode, onSignedOut }) {
     const task = voyDone(save, 'voy_task');
     const resource = voyDone(save, 'voy_resource');
     const noteInput = (key, label, value, max) =>
-      h('label', {}, label, h('textarea', { maxlength: max, onchange: (e) => patch(save, { [key]: e.target.value }, `${label} saved`) }, value ?? ''));
+      h('label', {}, label, h('textarea', { maxlength: max, dataset: { draft: `${save.id}:${key}` }, onchange: commitDraft(save, key, label), onblur: commitDraft(save, key, label) }, value ?? ''));
     return h(
       'article',
       { class: 'detail', 'aria-labelledby': headingId },
@@ -465,7 +465,7 @@ export function createSaved({ root, mode, onSignedOut }) {
         noteInput('privateNote', 'Private note', m.privateNote, 4000),
         h('label', { class: 'inline' }, h('input', { type: 'checkbox', checked: m.isPublic, onchange: (e) => patch(save, { isPublic: e.target.checked }, e.target.checked ? 'Shown on the public shelf' : 'Removed from the public shelf') }), 'Show on the public shelf'),
         noteInput('publicNote', 'Public note (shown with the embed)', m.publicNote, 500),
-        h('label', {}, 'Themes (comma-separated)', h('input', { type: 'text', value: m.themes.join(', '), onchange: (e) => patch(save, { themes: e.target.value.split(',') }, 'Themes saved') })),
+        h('label', {}, 'Themes (comma-separated)', h('input', { type: 'text', value: m.themes.join(', '), dataset: { draft: `${save.id}:themes` }, onchange: commitDraft(save, 'themes', 'Themes', (v) => v.split(',')), onblur: commitDraft(save, 'themes', 'Themes', (v) => v.split(',')) })),
       ),
       save.links.length || m.tools.length
         ? h(
@@ -854,7 +854,43 @@ export function createSaved({ root, mode, onSignedOut }) {
     );
   }
 
-  function renderAll({ keepDeck = false } = {}) {
+  // Text fields save on change. A redraw (a background summary landing, another field saving) rebuilds
+  // them from stored values, so unsaved text, focus and the caret are carried over to the new field.
+  // A carried-over draft saves when the field loses focus, since no change event follows a scripted value.
+  function commitDraft(save, key, label, toValue = (v) => v) {
+    return (e) => {
+      const el = e.target;
+      if (el.value === el.defaultValue) return;
+      el.defaultValue = el.value;
+      patch(save, { [key]: toValue(el.value) }, `${label} saved`);
+    };
+  }
+  function captureDrafts() {
+    const active = document.activeElement;
+    return [...document.querySelectorAll('[data-draft]')]
+      .filter((el) => el.value !== el.defaultValue || el === active)
+      .map((el) => ({ key: el.dataset.draft, inDialog: !!el.closest('dialog'), value: el.value, dirty: el.value !== el.defaultValue, focused: el === active, start: el.selectionStart, end: el.selectionEnd }));
+  }
+  function restoreDrafts(drafts) {
+    for (const d of drafts) {
+      const el = [...document.querySelectorAll('[data-draft]')].find((x) => x.dataset.draft === d.key && !!x.closest('dialog') === d.inDialog);
+      if (!el) continue;
+      if (d.dirty) el.value = d.value;
+      if (d.focused) {
+        el.focus({ preventScroll: true });
+        try {
+          el.setSelectionRange(d.start, d.end);
+        } catch {}
+      }
+    }
+  }
+
+  function renderAll(options) {
+    const drafts = captureDrafts();
+    renderAllNow(options);
+    if (drafts.length) restoreDrafts(drafts);
+  }
+  function renderAllNow({ keepDeck = false } = {}) {
     if (mode() !== 'owner') return renderPublic();
     view++;
     if (!keepDeck) state.deck = null;
