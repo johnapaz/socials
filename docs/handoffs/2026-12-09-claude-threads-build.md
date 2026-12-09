@@ -8,13 +8,13 @@ Agent: claude · Branch `claude/fervent-brown-zqgio8` · [johnapaz/socials#1](ht
 - **Checks**, run in the cloud container. GitHub CI passes `npm run check`, `npm test` and the browser and Lighthouse jobs; the CI run on #1 succeeded.
   - `npm run check`: passed.
   - `npm test`: 35 passed.
-  - `npm run test:browser`: 22 passed. The real extension's Sync flow finishes end to end in about 24 s against a synthetic Threads page.
+  - `npm run test:browser`: 23 passed. The real extension's Sync flow finishes end to end in about 24 s against a synthetic Threads page.
   - `npm run test:lighthouse`: accessibility 100 on all six pages.
 - **Voy `associateLink`** ([#150](https://github.com/johnapaz/voy/pull/150)):
   - Backend tests: 170 of 172 pass. The 2 failures also fail on `main` in a shallow clone.
   - Web: unit 139 passed, e2e 81 passed. Both contract pin scripts pass.
 - **Review fixes** (Codex review on #1, all threads resolved in `7671c0c`):
-  - A full sync counts as complete only after empty rounds at the bottom of the list; a scroller that stops early ends incomplete.
+  - A full sync starts from the top of the list, and counts as complete only after empty rounds at the bottom; a scroller that stops early ends incomplete.
   - Leaving Saved mid-run cancels the harvest and sends nothing.
   - Enrichment ids go to D1 in chunks of 90; the test D1 shim now enforces D1's 100-parameter limit.
   - A feed filter change replaces any request in flight, so the list always matches the latest filter.

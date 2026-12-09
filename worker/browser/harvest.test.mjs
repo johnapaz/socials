@@ -11,8 +11,8 @@ let browser;
 before(async () => (browser = await chromium.launch()));
 after(async () => browser?.close());
 
-async function open(query) {
-  const page = await browser.newPage({ viewport: { width: 900, height: 800 } });
+async function open(query, viewport = { width: 900, height: 800 }) {
+  const page = await browser.newPage({ viewport });
   await page.route('https://fixture.test/**', (route) => route.fulfill({ contentType: 'text/html', body: fixture }));
   await page.goto(`https://fixture.test/saved?${query}`);
   await page.evaluate((src) => {
@@ -37,6 +37,23 @@ test('full harvest collects every post from a virtualized, lazily loaded list', 
   assert.equal(result.items[3].mediaKind, 'image');
   assert.equal(result.items[1].mediaKind, 'text');
   assert.match(first.links[0], /^https:\/\/l\.threads\.com\/\?u=/);
+  await page.close();
+});
+
+test('a full harvest that starts partway down the list goes back to the top first', async () => {
+  // A tall window makes the first step (70% of a screen) longer than the rows the list keeps
+  // rendered above the viewport, so starting there would skip posts.
+  const page = await open('count=60&batch=60&delay=50&window=14', { width: 900, height: 1400 });
+  await page.evaluate(async () => {
+    const scroller = document.getElementById('scroller');
+    await new Promise((r) => setTimeout(r, 300));
+    scroller.scrollTop = 2800; // 20 rows down, as a restored scroll position would be
+    scroller.dispatchEvent(new Event('scroll'));
+  });
+  const result = await page.evaluate(() => __SOCIALS_HARVEST_TEST__.api.harvest('full', { stepWait: 250, emptyRounds: 4 }));
+  assert.equal(result.items.length, 60);
+  assert.ok(result.items.some((i) => i.url.endsWith('/Syn0000Q')), 'the first post is collected');
+  assert.equal(result.complete, true);
   await page.close();
 });
 

@@ -135,8 +135,19 @@
     await sleep(stepWait); // let the first screen settle
     if (!onSaved()) return leftSaved();
     const seen = new Map();
+    if (mode === 'quick') {
+      readVisible(seen);
+      return { items: [...seen.values()].slice(0, QUICK_COUNT), complete: false };
+    }
+    // A full run must start at the top: the page may have restored a scroll position, or John
+    // may have scrolled while it settled, and rows above a virtualized window are not in the DOM.
+    const start = scrollerFor(postAnchors().at(-1));
+    if (start.scrollTop > 0) {
+      start.scrollTo({ top: 0, behavior: 'instant' });
+      await sleep(stepWait);
+      if (!onSaved()) return leftSaved();
+    }
     readVisible(seen);
-    if (mode === 'quick') return { items: [...seen.values()].slice(0, QUICK_COUNT), complete: false };
 
     // The run is complete only after `emptyRounds` rounds at the very bottom of the list with
     // nothing new. Rounds with nothing new elsewhere (a tall post, a slow batch) do not count.
