@@ -21,7 +21,7 @@ Secrets John manages, all set once: `THREADS_TOKEN` (refreshed by the Worker aft
 
 Each environment also gets a small **Bypass** Access application for the single path `<host>/socials/api/health`. That path returns only `{ok, version, environment}`, so the deploy workflow can confirm the served version without a token.
 
-**Staging is created** (2026-12-09): D1 `socials-staging`, the Access apps "Socials staging" and "Socials staging health (bypass)". Their IDs are in `wrangler.jsonc`. The staging bypass was moved to `/socials/api/health` when the paths moved. Production waits on the apex switch (ADR 0002).
+**Staging is created** (2026-12-09): D1 `socials-staging`, the Access apps "Socials staging" and "Socials staging health (bypass)". Their IDs are in `wrangler.jsonc`. The staging bypass was moved to `/socials/api/health` when the paths moved. **Production resources are created** (2026-12-09): D1 `socials-production`, the Access apps "Socials owner" (`johnapaz.com/socials/api/owner` and `/socials/signin`) and "Socials health (bypass)" (`johnapaz.com/socials/api/health`). Their IDs are in `wrangler.jsonc`. Production still waits on the deploy secrets and the apex switch (ADR 0002). Until the repository secrets exist, a push to `main` skips the deploy with a warning instead of failing.
 
 Put each database's ID into `worker/wrangler.jsonc` (`database_id`) and each Access application's audience tag into `ACCESS_AUD`. `npm run check` with `CHECK_DEPLOY=staging` (or `production`) refuses to deploy while a `REPLACE_WITH_…` placeholder remains. Session length: 24 h. Set the application's cookie `SameSite` to **None** (or Lax) so the extension's direct posts carry it.
 

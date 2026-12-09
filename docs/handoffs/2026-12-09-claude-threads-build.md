@@ -33,6 +33,8 @@ Agent: claude · Branch `claude/fervent-brown-zqgio8` · [johnapaz/socials#1](ht
   - Voy #150: link keys keep path and query case.
   - The 10-minute full-sync limit starts when a full harvest is allowed to scroll, so closed, incomplete or failed runs count too.
 - **Production address** (John, 2026-12-09): `johnapaz.com/socials`. Every path moved under `/socials/` (page, sign-in, API), and the extension only bridges and accepts Sync requests under `/socials/`. See [ADR 0002](../decisions/0002-production-address.md). The staging health bypass app was moved to `/socials/api/health`.
+- **Production resources** (created 2026-12-09 under John's overnight go-ahead): D1 `socials-production` (`c179150a-…`), Access "Socials owner" and "Socials health (bypass)" on `johnapaz.com/socials/...`. IDs are in `wrangler.jsonc`; migrations are applied by the deploy workflow on its first production run.
+- **Not deployed, and why:** the Worker bundle (2 MB with the Anthropic SDK) is too large to upload through the Cloudflare connector, this session's proxy blocks writing GitHub Actions secrets, and using a temporary Cloudflare token from the container was refused by the session's permission check. That token was deleted unused. The deploy workflow now skips with a warning on `main` until the secrets exist.
 - **Cloudflare, created 2026-12-09:**
   - D1 database `socials-staging` (`937ac522-…`).
   - Access app "Socials staging": the whole `socials-staging.johnapaz.workers.dev`, John only, 24 h. Its AUD is in `wrangler.jsonc`.

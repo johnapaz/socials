@@ -31,4 +31,4 @@ This switch is a live-site change. It needs John's explicit go-ahead at the time
 
 - **Shared origin.** The site's origin is now `https://johnapaz.com`, shared with the Jekyll pages. The Worker's write check (`Origin` must be the site's own) therefore also admits scripts on John's own Jekyll pages. Those are John's static pages, so this is acceptable, but nothing third-party should be added to them without remembering this. The extension narrows itself further: its bridge runs only on `/socials/*`, and the service worker accepts a Sync request only from a page under `/socials/`.
 - **Cookie.** Access sets `CF_Authorization` for `johnapaz.com`, so the browser also sends it to the Jekyll pages, which ignore it. Owner routes still verify the JWT themselves.
-- **Access.** The production app "Socials owner" covers `johnapaz.com/socials/api/owner` and `johnapaz.com/socials/signin`. A bypass app covers `johnapaz.com/socials/api/health`.
+- **Access.** Created 2026-12-09. The production app "Socials owner" covers `johnapaz.com/socials/api/owner` and `johnapaz.com/socials/signin`. A bypass app covers `johnapaz.com/socials/api/health`.

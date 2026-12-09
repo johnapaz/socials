@@ -30,14 +30,14 @@
       "workers_dev": false,
       "routes": [{ "pattern": "johnapaz.com/socials", "zone_name": "johnapaz.com" }, { "pattern": "johnapaz.com/socials/*", "zone_name": "johnapaz.com" }],
       "d1_databases": [
-        { "binding": "DB", "database_name": "socials-production", "database_id": "REPLACE_WITH_PRODUCTION_D1_ID", "migrations_dir": "migrations" }
+        { "binding": "DB", "database_name": "socials-production", "database_id": "c179150a-a4b2-4c72-9fca-8aad608d006c", "migrations_dir": "migrations" }
       ],
       "triggers": { "crons": ["17 * * * *"] },
       "vars": {
         "ENVIRONMENT": "production",
         "OWNER_EMAIL": "johnapaz@gmail.com",
         "ACCESS_TEAM_DOMAIN": "https://johnapaz.cloudflareaccess.com",
-        "ACCESS_AUD": "REPLACE_WITH_PRODUCTION_ACCESS_AUD",
+        "ACCESS_AUD": "38aac38ce238113fe6f22ee869ee9db89455df23db46b5de4a16a499bdb758e3",
         "EXTENSION_IDS": "hmjkjjhnbjdolgjolkcokkclblebihno",
         "VOY_APP_URL": "https://voy.ac"
       }
