@@ -503,3 +503,39 @@ test('a note whose save fails stays a draft through a redraw and saves on the ne
     await context.close();
   }
 });
+
+test('two quick saves of one note land in order, so the newer text wins', async () => {
+  const { page, context } = await open({ owner: true, hash: '#saved' });
+  let opened;
+  try {
+    await page.getByText('Board', { exact: true }).click();
+    await page.locator('.card .open').first().click();
+    const key = await page.locator('.detail-pane textarea').first().getAttribute('data-draft');
+    const id = Number(key.split(':')[0]);
+    opened = { id, before: (await dev.env.DB.prepare('SELECT private_note FROM save_meta WHERE save_id = ?').bind(id).first()).private_note };
+    // The first save is slow; the second is not.
+    let n = 0;
+    await page.route(/\/socials\/api\/owner\/threads\/saves\/\d+$/, async (route) => {
+      if (route.request().method() === 'PATCH' && n++ === 0) await new Promise((r) => setTimeout(r, 1500));
+      return route.fallback();
+    });
+    const field = () => page.locator(`.detail-pane textarea[data-draft="${key}"]`);
+    await field().fill('First edit');
+    await field().press('Tab');
+    await field().focus();
+    await field().fill('Second edit');
+    await field().press('Tab');
+    const started = Date.now();
+    while (Date.now() - started < 8000) {
+      const row = await dev.env.DB.prepare('SELECT private_note FROM save_meta WHERE save_id = ?').bind(id).first();
+      if (n >= 2 && row.private_note === 'Second edit' && (await field().inputValue()) === 'Second edit') break;
+      await page.waitForTimeout(200);
+    }
+    await page.waitForTimeout(2000); // past the slow first save
+    assert.equal((await dev.env.DB.prepare('SELECT private_note FROM save_meta WHERE save_id = ?').bind(id).first()).private_note, 'Second edit');
+    assert.equal(await field().inputValue(), 'Second edit');
+  } finally {
+    if (opened) await dev.env.DB.prepare('UPDATE save_meta SET private_note = ? WHERE save_id = ?').bind(opened.before, opened.id).run();
+    await context.close();
+  }
+});

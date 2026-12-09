@@ -869,19 +869,28 @@ export function createSaved({ root, mode, onSignedOut }) {
   // A carried-over draft saves when the field loses focus, since no change event follows a scripted value.
   // The field counts as saved only once the server accepts it: a failed save stays a draft, survives
   // redraws, and is retried the next time the field is left.
+  // Saves of one field run one after another, so an earlier save can never land after a newer one.
+  const fieldSaves = new Map();
   function commitDraft(save, key, label, toValue = (v) => v) {
-    return async (e) => {
+    return (e) => {
       const el = e.target;
       const value = el.value;
       if (value === el.defaultValue || el.dataset.saving === value) return; // change and blur both fire
       el.dataset.saving = value;
-      try {
-        await patch(save, { [key]: toValue(value) }, `${label} saved`, () => {
-          if (el.value === value) el.defaultValue = value;
+      const queueKey = `${save.id}:${key}`;
+      const run = (fieldSaves.get(queueKey) ?? Promise.resolve())
+        .then(() =>
+          patch(save, { [key]: toValue(value) }, `${label} saved`, () => {
+            if (el.value === value) el.defaultValue = value;
+          }),
+        )
+        .catch(() => {})
+        .finally(() => {
+          if (el.dataset.saving === value) delete el.dataset.saving;
+          if (fieldSaves.get(queueKey) === run) fieldSaves.delete(queueKey);
         });
-      } finally {
-        delete el.dataset.saving;
-      }
+      fieldSaves.set(queueKey, run);
+      return run;
     };
   }
   function captureDrafts() {
