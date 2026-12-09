@@ -112,10 +112,16 @@ export async function enrichSaves(env, ids, { model = createModel(env), now = ()
       .all());
   } else {
     if (!ids.length) return { enriched: 0 };
-    ({ results: rows } = await db
-      .prepare(`SELECT s.*, m.themes_edited, m.themes AS current_themes FROM saves s JOIN save_meta m ON m.save_id = s.id WHERE s.id IN (${ids.map(() => '?').join(',')})`)
-      .bind(...ids)
-      .all());
+    // D1 allows at most 100 bound parameters per query; a big first sync can return more ids.
+    rows = [];
+    for (let i = 0; i < ids.length; i += 90) {
+      const slice = ids.slice(i, i + 90);
+      const { results } = await db
+        .prepare(`SELECT s.*, m.themes_edited, m.themes AS current_themes FROM saves s JOIN save_meta m ON m.save_id = s.id WHERE s.id IN (${slice.map(() => '?').join(',')})`)
+        .bind(...slice)
+        .all();
+      rows.push(...results);
+    }
   }
   if (!rows.length) return { enriched: 0 };
   let spaces = [];

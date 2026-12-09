@@ -148,7 +148,7 @@ async function onHarvest(message, tabId) {
     await badge(result.data?.new ? `+${result.data.new}` : '✓', '#2f6b3a');
     await relay(siteTabId, { type: 'sync-done', runId: result.data?.runId, summary: result.data });
   } else {
-    const msg = message.error === 'threads_signed_out' ? 'Sign in to Threads in this Chrome profile, then sync again.' : message.error === 'no_posts_found' ? 'No saved posts showed up on threads.com/saved.' : errorMessage(result, origin);
+    const msg = message.error === 'threads_signed_out' ? 'Sign in to Threads in this Chrome profile, then sync again.' : message.error === 'no_posts_found' ? 'No saved posts showed up on threads.com/saved.' : message.error === 'navigated_away' ? 'Sync stopped: the Threads tab left your Saved page. Nothing was changed.' : errorMessage(result, origin);
     await badge('!', '#9b2c2c');
     await relay(siteTabId, { type: 'sync-error', message: msg });
   }

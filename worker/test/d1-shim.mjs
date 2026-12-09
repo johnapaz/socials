@@ -16,6 +16,8 @@ class Statement {
     this.params = params;
   }
   bind(...params) {
+    // Real D1 rejects more than 100 bound parameters per query; fail the same way here.
+    if (params.length > 100) throw new Error(`D1_ERROR: too many SQL variables (${params.length} > 100)`);
     return new Statement(this.sqlite, this.sql, params.map(clean));
   }
   #stmt() {

@@ -73,3 +73,56 @@ test('an empty page reports no posts instead of a complete empty harvest', async
   assert.deepEqual(result, { items: [], complete: false, error: 'threads_signed_out' });
   await page.close();
 });
+
+// A plain document-scrolling page: `before` posts, a tall stretch with no posts, then `after`
+// posts that load only once the scroll nears the bottom (like Threads' lazy batches).
+async function openPlain({ before = 4, gap = 9000, after = 4, locked = false } = {}) {
+  const post = (i) => `<article style="height:160px"><a href="/@gapper/post/Gap${String(i).padStart(4, '0')}"><time datetime="2026-11-0${(i % 9) + 1}T00:00:00Z">1d</time></a><p>Synthetic gap post ${i}</p></article>`;
+  const later = Array.from({ length: after }, (_, i) => post(before + i)).join('');
+  const body = `<!doctype html><html><body>
+    ${Array.from({ length: before }, (_, i) => post(i)).join('')}
+    <div style="height:${gap}px">A long stretch with no posts</div><div id="more"></div>
+    <script>
+      const later = ${JSON.stringify(later)};
+      addEventListener('scroll', () => {
+        ${locked ? 'scrollTo(0, 0); return;' : ''}
+        const more = document.getElementById('more');
+        if (!more.innerHTML && scrollY + innerHeight > document.documentElement.scrollHeight - 400) more.innerHTML = later;
+      });
+    </script></body></html>`;
+  const page = await browser.newPage({ viewport: { width: 900, height: 800 } });
+  await page.route('https://fixture.test/**', (route) => route.fulfill({ contentType: 'text/html', body }));
+  await page.goto('https://fixture.test/saved');
+  await page.evaluate((src) => {
+    globalThis.__SOCIALS_HARVEST_TEST__ = {};
+    (0, eval)(src);
+  }, harvestJs);
+  return page;
+}
+
+test('empty rounds count only at the bottom: a long stretch with no posts does not end the run', async () => {
+  const page = await openPlain({ before: 4, gap: 9000, after: 4 });
+  const result = await page.evaluate(() => __SOCIALS_HARVEST_TEST__.api.harvest('full', { stepWait: 50, emptyRounds: 3 }));
+  assert.equal(result.items.length, 8);
+  assert.equal(result.complete, true);
+  await page.close();
+});
+
+test('a list that stops scrolling before the bottom ends incomplete', async () => {
+  const page = await openPlain({ before: 3, gap: 9000, after: 3, locked: true });
+  const result = await page.evaluate(() => __SOCIALS_HARVEST_TEST__.api.harvest('full', { stepWait: 50, emptyRounds: 3 }));
+  assert.equal(result.complete, false);
+  assert.equal(result.items.length, 3);
+  await page.close();
+});
+
+test('leaving Saved mid-run cancels the harvest and submits nothing', async () => {
+  const page = await open('count=60&batch=15&delay=150&window=10');
+  const result = await page.evaluate(async () => {
+    const run = __SOCIALS_HARVEST_TEST__.api.harvest('full', { stepWait: 250, emptyRounds: 4 });
+    setTimeout(() => history.pushState({}, '', '/@someone'), 900);
+    return run;
+  });
+  assert.deepEqual(result, { items: [], complete: false, error: 'navigated_away' });
+  await page.close();
+});

@@ -59,6 +59,17 @@ test('enrichSaves fills every card, keeps edited themes, and records failures', 
   assert.equal(again.enriched, 1);
 });
 
+test('enriching more than 100 explicit ids stays within D1 parameter limits', async () => {
+  const app = makeApp();
+  const env = makeEnv();
+  const items = Array.from({ length: 205 }, (_, i) => item({ code: `Bulk${String(i).padStart(4, '0')}` }));
+  const summary = (await sync(app, env, items)).data;
+  assert.equal(summary.newIds.length, 205);
+  const model = async () => ({ gist: 'g', next_step: 's', effort_min: 3, themes: ['t'], project_matches: [], tools: [] });
+  const result = await enrichSaves(env, summary.newIds, { model, targets });
+  assert.equal(result.enriched, 205);
+});
+
 test('without an API key enrichment is skipped, not faked', async () => {
   const env = makeEnv();
   assert.deepEqual(await enrichSaves(env, null), { enriched: 0, skipped: 'ANTHROPIC_API_KEY not set' });

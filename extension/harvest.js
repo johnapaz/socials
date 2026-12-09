@@ -1,7 +1,8 @@
 // Runs on threads.com in John's own signed-in tab. On /saved it reads the posts on screen:
 //   quick (every load of /saved): the top ~20, no scrolling.
 //   full (/saved#sync): scrolls the real scroll container at human pace (>= 2.5 s per step),
-//   collecting as it goes (the list is virtualized), and stops after 8 rounds with nothing new.
+//   collecting as it goes (the list is virtualized), and stops after 8 rounds at the bottom of
+//   the list with nothing new. Leaving /saved mid-run cancels it without submitting anything.
 // It never clicks, posts or reads credentials, and it asks the service worker before it starts.
 (() => {
   const STEP_WAIT_MS = 2500;
@@ -123,20 +124,32 @@
     return !!document.querySelector('input[type="password"], a[href*="/login"], form[action*="login"]');
   }
 
+  const onSaved = () => location.pathname.startsWith('/saved');
+  const atBottom = (scroller) => scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 4;
+  // Leaving Saved mid-run (Threads is a single-page app) must never submit another page's posts,
+  // and must never count as a complete run, so it discards what it read.
+  const leftSaved = () => ({ items: [], complete: false, error: 'navigated_away' });
+
   async function harvest(mode, { onProgress = () => {}, stepWait = STEP_WAIT_MS, emptyRounds = EMPTY_ROUNDS_TO_STOP } = {}) {
     if (!(await waitForPosts())) return { items: [], complete: false, error: looksSignedOut() ? 'threads_signed_out' : 'no_posts_found' };
     await sleep(stepWait); // let the first screen settle
+    if (!onSaved()) return leftSaved();
     const seen = new Map();
     readVisible(seen);
     if (mode === 'quick') return { items: [...seen.values()].slice(0, QUICK_COUNT), complete: false };
 
-    let empty = 0;
+    // The run is complete only after `emptyRounds` rounds at the very bottom of the list with
+    // nothing new. Rounds with nothing new elsewhere (a tall post, a slow batch) do not count.
+    // If scrolling stops moving before the bottom, the run ends incomplete.
+    let emptyAtBottom = 0;
+    let stuck = 0;
     let rounds = 0;
     let target = 0;
-    while (empty < emptyRounds && rounds < MAX_ROUNDS && seen.size < MAX_ITEMS) {
+    while (emptyAtBottom < emptyRounds && stuck < emptyRounds && rounds < MAX_ROUNDS && seen.size < MAX_ITEMS) {
       rounds++;
       const anchors = postAnchors();
       const scroller = scrollerFor(anchors.at(-1));
+      const before = scroller.scrollTop;
       // Track our own target in steps under one screen so scroll anchoring or re-layout of a
       // virtualized list can never jump us past rows we have not read.
       const step = Math.max(200, Math.floor(scroller.clientHeight * 0.7));
@@ -144,16 +157,19 @@
       scroller.scrollTo({ top: target, behavior: 'instant' });
       if (scroller.scrollTop < target - step) anchors.at(-1)?.scrollIntoView({ block: 'end', behavior: 'instant' });
       await sleep(stepWait + jitter());
+      if (!onSaved()) return leftSaved();
       const added = readVisible(seen);
-      empty = added ? 0 : empty + 1;
+      const bottom = atBottom(scroller);
+      emptyAtBottom = !added && bottom ? emptyAtBottom + 1 : 0;
+      stuck = !added && !bottom && Math.abs(scroller.scrollTop - before) < 1 ? stuck + 1 : 0;
       onProgress(seen.size);
     }
-    return { items: [...seen.values()], complete: empty >= emptyRounds && seen.size < MAX_ITEMS };
+    return { items: [...seen.values()], complete: emptyAtBottom >= emptyRounds && seen.size < MAX_ITEMS };
   }
 
   // Test hook: a plain page (not threads.com) can load this file to exercise the harvester.
   if (globalThis.__SOCIALS_HARVEST_TEST__) {
-    globalThis.__SOCIALS_HARVEST_TEST__.api = { harvest, readVisible, containerOf, cleanText, mediaKindOf, linksOf, postAnchors };
+    globalThis.__SOCIALS_HARVEST_TEST__.api = { harvest, atBottom, readVisible, containerOf, cleanText, mediaKindOf, linksOf, postAnchors };
     return;
   }
 
