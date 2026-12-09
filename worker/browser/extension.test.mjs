@@ -79,5 +79,44 @@ test('Sync button runs a full sync through the extension and closes the Threads 
 
   // A second press within 10 minutes is refused with a clear message instead of re-scraping.
   await site.getByRole('button', { name: 'Sync', exact: true }).click();
-  await site.getByText(/Synced less than 10 minutes ago/).waitFor({ timeout: 10_000 });
+  await site.getByText(/A full sync ran less than 10 minutes ago/).waitFor({ timeout: 10_000 });
 });
+
+test('the 10-minute limit starts when a full harvest may scroll, even if it never finishes', { timeout: 120_000 }, async () => {
+  const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent('serviceworker'));
+  const active = () => worker.evaluate(async () => (await chrome.storage.session.get('active')).active ?? null);
+  await worker.evaluate(() => chrome.storage.local.remove('lastFullAt'));
+
+  // Opened by hand, then closed partway: it scrolled Threads, uploaded nothing and is incomplete.
+  const first = await context.newPage();
+  await first.goto('https://www.threads.com/saved?delay=2000#sync');
+  await first.waitForFunction(() => document.querySelector('a[href*="/post/"]'));
+  await expectSoon(async () => (await active())?.threadsTabId != null, 'the first run took the lock');
+  await first.close();
+  await expectSoon(async () => (await active()) === null, 'closing the tab released the lock');
+
+  // An immediate second full run is refused before any scrolling.
+  const second = await context.newPage();
+  await second.goto('https://www.threads.com/saved#sync');
+  await second.waitForFunction(() => document.querySelector('a[href*="/post/"]'));
+  await second.waitForTimeout(6000);
+  assert.equal(await active(), null, 'a second full harvest was not permitted');
+  assert.equal(await second.evaluate(() => document.getElementById('scroller').scrollTop), 0, 'the second tab did not scroll');
+  await second.close();
+
+  // A page that shows no posts at all (signed out, say) scrolled nothing, so the limit is handed back.
+  await worker.evaluate(() => chrome.storage.local.remove('lastFullAt'));
+  const empty = await context.newPage();
+  await empty.goto('https://www.threads.com/saved?count=0#sync');
+  await expectSoon(async () => (await active()) === null && (await worker.evaluate(async () => (await chrome.storage.local.get('lastFullAt')).lastFullAt)) === 0, 'the limit was handed back', 40_000);
+  await empty.close();
+});
+
+async function expectSoon(check, message, timeout = 15_000) {
+  const end = Date.now() + timeout;
+  while (Date.now() < end) {
+    if (await check()) return;
+    await new Promise((r) => setTimeout(r, 250));
+  }
+  assert.fail(`timed out: ${message}`);
+}

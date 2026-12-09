@@ -20,7 +20,7 @@ Every visit to `threads.com/saved` also runs a **quick sync** of the top ~20 pos
 
 | Rule | Where |
 | --- | --- |
-| Full sync at most once every 10 minutes. The button explains when it can run again. | `background.js` `FULL_MIN_GAP_MS` |
+| Full sync at most once every 10 minutes, counted from when a full harvest is allowed to scroll (so a run that is closed, ends incomplete or fails to upload still counts; a page that shows no posts at all does not). The button explains when it can run again. | `background.js` `FULL_MIN_GAP_MS` |
 | Quick sync at most every 2 minutes | `background.js` `QUICK_MIN_GAP_MS` |
 | At least 2.5 s per scroll step; stop after 8 empty steps at the bottom; hard caps of 800 steps and 3,000 posts; leaving Saved cancels | `harvest.js` |
 | Only one sync at a time; the lock expires after 30 min. Closing the Threads tab cancels it. | `background.js` |
