@@ -124,6 +124,48 @@ test('public pages never show or receive private fields', async () => {
   await context.close();
 });
 
+test('when the sign-in expires, private content leaves the screen and memory', async () => {
+  const { page, context } = await open({ size: WIDTHS.cover, owner: true, hash: '#saved' });
+  await page.getByText('Board', { exact: true }).click();
+  await page.locator('.card .open').first().click();
+  const dialog = page.locator('#detail-dialog');
+  assert.equal(await dialog.evaluate((d) => d.open), true);
+  assert.ok((await page.content()).includes(SENTINEL), 'the owner sees private fields before');
+  // Every owner request now fails as an expired Access session would.
+  await page.route('**/api/socials/owner/**', (route) => route.fulfill({ status: 401, contentType: 'application/json', body: '{"error":"unauthenticated"}' }));
+  await dialog.getByRole('button', { name: 'Learned' }).click();
+  await page.getByText('Your sign-in expired').waitFor();
+  await page.locator('#saved-root .shelf').waitFor();
+  assert.equal(await dialog.evaluate((d) => d.open), false, 'the detail dialog closed');
+  assert.equal(await page.locator('#detail-dialog-body').innerHTML(), '');
+  assert.equal((await page.content()).includes(SENTINEL), false, 'no private field remains rendered');
+  assert.equal(await page.locator('.syncbar, .viewbar, .board').count(), 0);
+  await page.getByRole('link', { name: 'Sign in' }).waitFor();
+  await context.close();
+});
+
+test('search narrows the deck, and clearing it brings the cards back', async () => {
+  const { page, context } = await open({ owner: true, hash: '#saved' });
+  await page.getByText('Deck', { exact: true }).click();
+  const count = () => page.locator('.deck-count').textContent();
+  const before = await count();
+  const search = page.getByRole('searchbox', { name: 'Search saved posts' });
+  await search.fill('zzzz-no-such-card');
+  await page.getByRole('heading', { name: 'No cards match' }).waitFor();
+  assert.equal(await page.locator('.deck .card').count(), 0);
+  const gist = await (async () => {
+    await search.fill('');
+    await page.locator('.deck .card').waitFor();
+    return (await page.locator('.deck .gist').textContent()).trim();
+  })();
+  assert.equal(await count(), before);
+  await search.fill(gist);
+  assert.equal((await page.locator('.deck .gist').textContent()).trim(), gist);
+  const narrowed = Number((await count()).match(/\d+/)[0]);
+  assert.ok(narrowed >= 1 && narrowed <= Number(before.match(/\d+/)[0]));
+  await context.close();
+});
+
 test('"View as visitor" hides the private workspace from the owner', async () => {
   const { page, context } = await open({ owner: true, hash: '#saved' });
   await page.locator('.syncbar').waitFor();

@@ -130,9 +130,25 @@ export function createSaved({ root, mode, onSignedOut }) {
     }
   }
 
+  // The owner's sign-in ended (401). Drop every private thing from memory and the screen
+  // (workspace, open dialogs, cached saves) before showing the public shelf.
+  function signedOut() {
+    for (const id of ['detail-dialog', 'voy-dialog', 'theme-dialog']) {
+      const dialog = document.getElementById(id);
+      if (!dialog) continue;
+      dialog.onclose = null; // a pending Voy or rename choice must not run
+      if (dialog.open) dialog.close();
+      if (id === 'detail-dialog') replace(document.getElementById('detail-dialog-body'));
+    }
+    Object.assign(state, { saves: [], status: null, targets: null, toolbox: null, deck: null, deckIndex: 0, selectedId: null, loaded: false });
+    for (const key of Object.keys(els)) delete els[key];
+    onSignedOut?.();
+    renderPublic();
+  }
+
   function handleError(error, prefix) {
     if (error.status === 401) {
-      onSignedOut?.();
+      signedOut();
       toast('Your sign-in expired. Sign in again to keep working.');
       return;
     }
@@ -437,7 +453,7 @@ export function createSaved({ root, mode, onSignedOut }) {
   }
 
   function renderDetail() {
-    if (!els.detail) return;
+    if (!els.detail || mode() !== 'owner') return;
     const save = byId(state.selectedId);
     if (!save) {
       els.panes.classList.remove('has-detail');
@@ -505,8 +521,11 @@ export function createSaved({ root, mode, onSignedOut }) {
       state.deck = [...shuffle(candidates.filter((s) => s.meta.status === 'to-try')), ...shuffle(candidates.filter((s) => s.meta.status === 'inbox'))].map((s) => s.id);
       state.deckIndex = 0;
     }
-    const remaining = state.deck.slice(state.deckIndex).map(byId).filter((s) => s && ['inbox', 'to-try'].includes(s.meta.status) && !isSnoozed(s));
+    const narrowed = !!(state.q.trim() || state.theme);
+    const matches = new Set(filtered().map((s) => s.id));
+    const remaining = state.deck.slice(state.deckIndex).map(byId).filter((s) => s && matches.has(s.id) && ['inbox', 'to-try'].includes(s.meta.status) && !isSnoozed(s));
     const save = remaining[0];
+    if (!save && narrowed) return h('div', { class: 'empty' }, h('h2', {}, 'No cards match'), h('p', {}, 'Nothing left in the deck matches this search. Clear it to see the rest.'));
     if (!save) return h('div', { class: 'empty' }, h('h2', {}, 'Deck cleared'), h('p', {}, 'Nothing in Inbox or To try right now. Snoozed cards come back on their date.'), h('button', { type: 'button', onclick: () => ((state.deck = null), renderView()) }, 'Shuffle again'));
     const next = (statusBody, message) => async () => {
       if (await patch(save, statusBody, message)) {
@@ -718,7 +737,7 @@ export function createSaved({ root, mode, onSignedOut }) {
   }
 
   function renderView() {
-    if (!els.view) return;
+    if (!els.view || mode() !== 'owner') return;
     const views = { deck: deckView, board: boardView, themes: themesView, projects: projectsView, toolbox: toolboxView, timeline: timelineView };
     replace(els.view, (views[state.view] ?? deckView)());
   }
@@ -798,10 +817,7 @@ export function createSaved({ root, mode, onSignedOut }) {
         try {
           await loadOwner();
         } catch (error) {
-          if (error.status === 401) {
-            onSignedOut?.();
-            return renderPublic();
-          }
+          if (error.status === 401) return signedOut();
           replace(root, h('p', { class: 'error', role: 'alert' }, `Saved posts didn’t load: ${error.message}`));
           return;
         }
