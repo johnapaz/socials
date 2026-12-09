@@ -130,6 +130,15 @@ export function createSaved({ root, mode, onSignedOut }) {
   }
 
   const byId = (id) => state.saves.find((s) => s.id === id);
+  // Background reloads replace state.saves, so a control may still hold an older copy of its save.
+  // Server answers are merged into the current copy (found by id) as well as the one the control holds.
+  function mergeSave(save, fresh) {
+    if (!fresh) return save;
+    const current = byId(save.id);
+    if (current && current !== save) Object.assign(current, fresh);
+    Object.assign(save, fresh);
+    return current ?? save;
+  }
   const spaceName = (id) => state.targets?.spaces?.find((s) => s.id === id)?.name ?? 'Unknown Space';
 
   async function patch(save, body, message) {
@@ -137,7 +146,7 @@ export function createSaved({ root, mode, onSignedOut }) {
       const e = epoch;
       const updated = await api(`/socials/api/owner/threads/saves/${save.id}`, { method: 'PATCH', body });
       if (e !== epoch) return null;
-      Object.assign(save, updated);
+      mergeSave(save, updated);
       if (message) announce(message);
       renderAll({ keepDeck: true });
       return updated;
@@ -485,7 +494,7 @@ export function createSaved({ root, mode, onSignedOut }) {
       const e = epoch;
       const r = await api(`/socials/api/owner/threads/saves/${save.id}/enrich`, { method: 'POST', body: {} });
       if (e !== epoch) return;
-      Object.assign(save, r.save);
+      mergeSave(save, r.save);
       state.toolbox = null; // the card's tools may have changed
       renderAll({ keepDeck: true });
       // The endpoint answers 200 with enriched: 0 when the model refused or failed; the card keeps
@@ -573,7 +582,7 @@ export function createSaved({ root, mode, onSignedOut }) {
       toast('Sending to Voy…', { ms: 2500 });
       try {
         const r = await api(`/socials/api/owner/threads/saves/${save.id}/voy`, { method: 'POST', body: { kind, spaceId: spaceSel.value, effortId: effortSel.value || null } });
-        Object.assign(save, r.save);
+        mergeSave(save, r.save);
         const msg = r.already ? 'Already in Voy.' : kind === 'voy_task' ? 'Task created in Voy.' : 'Added to Voy.';
         toast(r.note ? `${msg} ${r.note}` : msg);
         announce(msg);

@@ -428,3 +428,44 @@ test('a note being typed survives a background summary landing, and saves when t
     await context.close();
   }
 });
+
+test('an edit made after a background reload shows its saved value', async () => {
+  // One card stays unsummarised, so the page keeps reloading the saves in the background without redrawing.
+  const target = await dev.env.DB.prepare('SELECT save_id, gist, next_step, enriched_at FROM save_meta WHERE next_step IS NOT NULL ORDER BY save_id DESC LIMIT 1').first();
+  await dev.env.DB.prepare('UPDATE save_meta SET gist = NULL, next_step = NULL, enriched_at = NULL, enrich_error = NULL WHERE save_id = ?').bind(target.save_id).run();
+  const { page, context } = await open({ owner: true, hash: '#saved' });
+  await page.route('**/socials/api/owner/status', async (route) => {
+    const response = await route.fetch();
+    const body = await response.json();
+    await route.fulfill({ response, json: { ...body, configured: { ...body.configured, anthropic: true } } });
+  });
+  let opened;
+  try {
+    await page.reload();
+    await page.getByText('Board', { exact: true }).click();
+    await page.locator('.card .open').first().click();
+    const key = await page.locator('.detail-pane textarea').first().getAttribute('data-draft');
+    const id = Number(key.split(':')[0]);
+    opened = { id, before: (await dev.env.DB.prepare('SELECT private_note FROM save_meta WHERE save_id = ?').bind(id).first()).private_note };
+    let reloads = 0;
+    page.on('response', (r) => {
+      if (/\/socials\/api\/owner\/threads\/saves(\?|$)/.test(r.url())) reloads++;
+    });
+    await page.evaluate(() => window.postMessage({ source: 'socials-extension', type: 'sync-done', summary: { found: 1, new: 1 } }, location.origin));
+    await page.getByText(/Sync finished: 1 found, 1 new/).first().waitFor();
+    // Wait for a background reload after the sync's own one.
+    const started = Date.now();
+    while (reloads < 2 && Date.now() - started < 15_000) await page.waitForTimeout(200);
+    assert.ok(reloads >= 2, 'a background reload happened');
+    const note = page.locator(`.detail-pane textarea[data-draft="${key}"]`);
+    await note.fill('Edited after a reload');
+    await note.press('Tab');
+    await page.getByText('Private note saved').first().waitFor({ timeout: 5000 });
+    assert.equal((await dev.env.DB.prepare('SELECT private_note FROM save_meta WHERE save_id = ?').bind(id).first()).private_note, 'Edited after a reload');
+    assert.equal(await page.locator(`.detail-pane textarea[data-draft="${key}"]`).inputValue(), 'Edited after a reload', 'the page shows the saved value');
+  } finally {
+    await dev.env.DB.prepare('UPDATE save_meta SET gist = ?, next_step = ?, enriched_at = ? WHERE save_id = ?').bind(target.gist, target.next_step, target.enriched_at, target.save_id).run();
+    if (opened) await dev.env.DB.prepare('UPDATE save_meta SET private_note = ? WHERE save_id = ?').bind(opened.before, opened.id).run();
+    await context.close();
+  }
+});
