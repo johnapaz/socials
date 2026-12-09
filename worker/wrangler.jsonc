@@ -1,0 +1,46 @@
+// Socials Worker. Deployed by .github/workflows/deploy.yml; see docs/setup.md for one-time steps.
+// Secrets (never in this file): THREADS_TOKEN, ANTHROPIC_API_KEY, VOY_ASSISTANT_KEY.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "socials",
+  "main": "src/index.mjs",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "assets": { "directory": "../web", "binding": "ASSETS", "run_worker_first": true },
+  "observability": { "enabled": true },
+  "env": {
+    "staging": {
+      "name": "socials-staging",
+      "workers_dev": true,
+      "d1_databases": [
+        { "binding": "DB", "database_name": "socials-staging", "database_id": "937ac522-9cfc-47a5-bab9-acd3cae8f44e", "migrations_dir": "migrations" }
+      ],
+      "triggers": { "crons": ["17 * * * *"] },
+      "vars": {
+        "ENVIRONMENT": "staging",
+        "OWNER_EMAIL": "johnapaz@gmail.com",
+        "ACCESS_TEAM_DOMAIN": "https://johnapaz.cloudflareaccess.com",
+        "ACCESS_AUD": "29eb5ff252bc43f6fb941f2fcdc2c32ee67f2bf7c68d6e3975add925cfc78f04",
+        "EXTENSION_IDS": "hmjkjjhnbjdolgjolkcokkclblebihno",
+        "VOY_APP_URL": "https://voy.ac"
+      }
+    },
+    "production": {
+      "name": "socials",
+      "workers_dev": false,
+      "routes": [{ "pattern": "johnapaz.com/socials", "zone_name": "johnapaz.com" }, { "pattern": "johnapaz.com/socials/*", "zone_name": "johnapaz.com" }],
+      "d1_databases": [
+        { "binding": "DB", "database_name": "socials-production", "database_id": "c179150a-a4b2-4c72-9fca-8aad608d006c", "migrations_dir": "migrations" }
+      ],
+      "triggers": { "crons": ["17 * * * *"] },
+      "vars": {
+        "ENVIRONMENT": "production",
+        "OWNER_EMAIL": "johnapaz@gmail.com",
+        "ACCESS_TEAM_DOMAIN": "https://johnapaz.cloudflareaccess.com",
+        "ACCESS_AUD": "38aac38ce238113fe6f22ee869ee9db89455df23db46b5de4a16a499bdb758e3",
+        "EXTENSION_IDS": "hmjkjjhnbjdolgjolkcokkclblebihno",
+        "VOY_APP_URL": "https://voy.ac"
+      }
+    }
+  }
+}
