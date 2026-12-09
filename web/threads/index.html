@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <script>try{var s=localStorage.getItem('socials-appearance');if(s){document.querySelector('meta[name="color-scheme"]').content=s==='light'?'light':'dark';if(s==='darker')document.documentElement.dataset.theme='darker'}}catch(e){}</script>
+  <title>Threads · John Paz</title>
+  <meta name="description" content="John Paz on Threads: posts, and a shelf of things worth saving.">
+  <link rel="icon" href="/threads/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/threads/app.css">
+  <script type="module" src="/threads/app.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header">
+    <div class="brand">
+      <a class="home-link" href="https://johnapaz.com/">John Paz</a>
+      <h1>Threads</h1>
+      <p class="tagline">Curious, creative, clever, in public.</p>
+    </div>
+    <div class="header-tools">
+      <label class="appearance">
+        <span class="visually-hidden">Appearance</span>
+        <select id="appearance">
+          <option value="">System</option>
+          <option value="light">Light</option>
+          <option value="dark">Dark</option>
+          <option value="darker">Darker</option>
+        </select>
+      </label>
+      <span id="who" class="who"></span>
+    </div>
+    <nav class="tabs" aria-label="Threads sections">
+      <div role="tablist" aria-label="Threads sections">
+        <button role="tab" id="tab-feed" aria-controls="panel-feed" aria-selected="true">Feed</button>
+        <button role="tab" id="tab-saved" aria-controls="panel-saved" aria-selected="false" tabindex="-1">Saved</button>
+      </div>
+    </nav>
+  </header>
+
+  <main id="main" tabindex="-1">
+    <section id="panel-feed" role="tabpanel" aria-labelledby="tab-feed">
+      <div id="feed-stats" class="stats-strip" aria-live="polite"></div>
+      <form id="feed-controls" class="controls" role="search" aria-label="Filter posts">
+        <fieldset class="segmented">
+          <legend class="visually-hidden">Show</legend>
+          <label><input type="radio" name="type" value="all" checked> All</label>
+          <label><input type="radio" name="type" value="posts"> Posts</label>
+          <label><input type="radio" name="type" value="replies"> Replies</label>
+          <label><input type="radio" name="type" value="media"> Media</label>
+        </fieldset>
+        <label class="search"><span class="visually-hidden">Search posts</span><input type="search" name="q" placeholder="Search posts" autocomplete="off"></label>
+        <label class="inline-select"><span>Sort</span>
+          <select name="sort"><option value="newest">Newest</option><option value="engaged">Most engaged</option></select>
+        </label>
+        <fieldset class="segmented density">
+          <legend class="visually-hidden">Density</legend>
+          <label><input type="radio" name="density" value="list" checked> List</label>
+          <label><input type="radio" name="density" value="grid"> Grid</label>
+        </fieldset>
+      </form>
+      <div id="feed-list" class="feed" data-density="list" aria-live="polite" aria-busy="true"></div>
+      <div class="more"><button id="feed-more" type="button" hidden>Load more</button></div>
+    </section>
+
+    <section id="panel-saved" role="tabpanel" aria-labelledby="tab-saved" hidden>
+      <div id="saved-root"></div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <p>Posts from <a id="threads-profile" href="https://www.threads.com/">Threads</a>. Saved posts by others appear only as official Threads embeds.</p>
+    <p><a href="https://johnapaz.com/">johnapaz.com</a> · <a href="https://johnapaz.com/privacy/">Privacy</a></p>
+  </footer>
+
+  <dialog id="detail-dialog" closedby="any" aria-labelledby="detail-dialog-title">
+    <div class="dialog-body" id="detail-dialog-body"></div>
+  </dialog>
+  <dialog id="voy-dialog" closedby="any" aria-labelledby="voy-dialog-title">
+    <form method="dialog" id="voy-form" class="dialog-body">
+      <h1 id="voy-dialog-title">Send to Voy</h1>
+      <p id="voy-dialog-desc" class="muted"></p>
+      <label>Space
+        <select name="spaceId" id="voy-space" required></select>
+      </label>
+      <label>Effort <span class="muted">(optional)</span>
+        <select name="effortId" id="voy-effort"><option value="">Directly in the Space</option></select>
+      </label>
+      <p id="voy-why" class="muted small"></p>
+      <div class="dialog-actions">
+        <button value="cancel" formnovalidate autofocus>Cancel</button>
+        <button value="confirm" class="primary" id="voy-confirm">Send</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="theme-dialog" closedby="any" aria-labelledby="theme-dialog-title">
+    <form method="dialog" class="dialog-body">
+      <h1 id="theme-dialog-title">Rename theme</h1>
+      <label>New name <input name="to" id="theme-to" autocomplete="off" maxlength="40"></label>
+      <p class="muted small">Renaming to an existing theme merges them.</p>
+      <div class="dialog-actions">
+        <button value="cancel" formnovalidate>Cancel</button>
+        <button value="confirm" class="primary">Rename</button>
+      </div>
+    </form>
+  </dialog>
+  <div id="announcer" class="visually-hidden" aria-live="polite"></div>
+</body>
+</html>

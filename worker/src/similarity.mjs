@@ -1,0 +1,123 @@
+// Near-duplicate detection and the Toolbox index.
+
+export const DUP_THRESHOLD = 0.8;
+
+function words(text) {
+  return (text ?? '')
+    .toLowerCase()
+    .normalize('NFKD')
+    .replace(/https?:\/\/\S+/g, ' ')
+    .replace(/[^\p{L}\p{N}\s]/gu, ' ')
+    .split(/\s+/)
+    .filter(Boolean);
+}
+
+export function shingles(text, size = 3) {
+  const w = words(text);
+  const set = new Set();
+  if (w.length < size) {
+    if (w.length) set.add(w.join(' '));
+    return set;
+  }
+  for (let i = 0; i + size <= w.length; i++) set.add(w.slice(i, i + size).join(' '));
+  return set;
+}
+
+export function jaccard(a, b) {
+  if (!a.size || !b.size) return 0;
+  let inter = 0;
+  const [small, large] = a.size < b.size ? [a, b] : [b, a];
+  for (const x of small) if (large.has(x)) inter++;
+  return inter / (a.size + b.size - inter);
+}
+
+export async function textHash(text) {
+  const bytes = new TextEncoder().encode(words(text).join(' '));
+  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
+  return Array.from(digest.slice(0, 12), (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+// Assigns dup groups. `existing` and `incoming`: [{ code, text, group? }]. Returns Map(code → group) for
+// incoming items that match an earlier save (group = the earliest matching code's group or code).
+export function assignDupGroups(existing, incoming, threshold = DUP_THRESHOLD) {
+  const pool = existing.filter((e) => e.text && words(e.text).length >= 8).map((e) => ({ ...e, sh: shingles(e.text) }));
+  const result = new Map();
+  for (const item of incoming) {
+    if (!item.text || words(item.text).length < 8) continue;
+    const sh = shingles(item.text);
+    let best = null;
+    for (const candidate of pool) {
+      if (candidate.code === item.code) continue;
+      const score = jaccard(sh, candidate.sh);
+      if (score >= threshold && (!best || score > best.score)) best = { score, candidate };
+    }
+    if (best) {
+      const group = best.candidate.group ?? best.candidate.code;
+      result.set(item.code, group);
+      if (!best.candidate.group) result.set(best.candidate.code, group);
+      best.candidate.group = group;
+    }
+    pool.push({ code: item.code, text: item.text, group: result.get(item.code) ?? null, sh });
+  }
+  return result;
+}
+
+// Toolbox key: a canonical URL when there is one, else the lowercased name.
+export function toolKey(tool) {
+  if (tool.url) {
+    try {
+      const u = new URL(tool.url);
+      const host = u.hostname.replace(/^www\./, '');
+      const parts = u.pathname.split('/').filter(Boolean);
+      if (host === 'github.com' && parts.length >= 2) return `github.com/${parts[0]}/${parts[1]}`.toLowerCase();
+      // A site's homepage and its deep pages are usually the same tool; keep the first path segment only
+      // for hosts that are collections of many tools.
+      const collections = new Set(['chromewebstore.google.com', 'apps.apple.com', 'play.google.com', 'figma.com', 'huggingface.co', 'npmjs.com', 'pypi.org', 'producthunt.com', 'vercel.app', 'github.io']);
+      if ([...collections].some((c) => host === c || host.endsWith(`.${c}`)) && parts.length) return `${host}/${parts.slice(0, 2).join('/')}`.toLowerCase();
+      return host.toLowerCase();
+    } catch {
+      /* fall through */
+    }
+  }
+  return `name:${(tool.name ?? '').trim().toLowerCase()}`;
+}
+
+function displayHost(url) {
+  try {
+    return new URL(url).hostname.replace(/^www\./, '');
+  } catch {
+    return url;
+  }
+}
+
+// saves: [{ id, code, dupGroup, tools: [{name,url}], links: [url] }]
+// Returns [{ key, name, url, saves: [id], mentions }] sorted by mentions; a dup group counts once.
+export function buildToolbox(saves) {
+  const index = new Map();
+  for (const save of saves) {
+    const unit = save.dupGroup ?? save.code;
+    const tools = [...(save.tools ?? [])];
+    const named = new Set(tools.filter((t) => t.url).map((t) => toolKey(t)));
+    for (const link of save.links ?? []) {
+      const t = { name: displayHost(link), url: link };
+      if (!named.has(toolKey(t))) tools.push(t);
+    }
+    for (const tool of tools) {
+      if (!tool?.name && !tool?.url) continue;
+      const key = toolKey(tool);
+      let entry = index.get(key);
+      if (!entry) {
+        entry = { key, name: tool.name || displayHost(tool.url), url: tool.url ?? null, saves: [], units: new Set() };
+        index.set(key, entry);
+      }
+      if (!entry.url && tool.url) entry.url = tool.url;
+      // Prefer a real product name over a bare hostname.
+      if (tool.name && entry.url && entry.name === displayHost(entry.url) && tool.name !== displayHost(tool.url ?? '')) entry.name = tool.name;
+      if (!entry.saves.includes(save.id)) entry.saves.push(save.id);
+      entry.units.add(unit);
+    }
+  }
+  return [...index.values()]
+    .map(({ units, ...e }) => ({ ...e, mentions: units.size }))
+    .sort((a, b) => b.mentions - a.mentions || a.name.localeCompare(b.name));
+}

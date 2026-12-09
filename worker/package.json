@@ -1,0 +1,30 @@
+{
+  "name": "socials-worker",
+  "private": true,
+  "type": "module",
+  "description": "Cloudflare Worker for johnapaz.com/threads (feed, Saved workspace, Voy actions)",
+  "engines": {
+    "node": ">=22.5"
+  },
+  "scripts": {
+    "test": "node --no-warnings --test test/*.test.mjs",
+    "check": "node scripts/check.mjs",
+    "dev": "node --no-warnings scripts/dev-server.mjs",
+    "test:browser": "node --no-warnings --test --test-concurrency=1 browser/harvest.test.mjs browser/ui.test.mjs browser/extension.test.mjs",
+    "deploy:staging": "wrangler deploy --env staging",
+    "deploy:production": "wrangler deploy --env production",
+    "migrate:staging": "wrangler d1 migrations apply socials-staging --env staging --remote",
+    "migrate:production": "wrangler d1 migrations apply socials-production --env production --remote",
+    "test:lighthouse": "node --no-warnings --test browser/lighthouse.test.mjs"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "1.18.0",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "axe-core": "^4.14.1",
+    "chrome-launcher": "^1.2.3",
+    "lighthouse": "^13.7.0",
+    "wrangler": "4.172.1"
+  }
+}

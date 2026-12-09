@@ -1,0 +1,58 @@
+{
+  "manifest_version": 3,
+  "name": "Socials sync for johnapaz.com",
+  "version": "0.1.0",
+  "description": "Copies the posts you saved on Threads to your own johnapaz.com Saved workspace when you press Sync.",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEArMJh2UGlNJ44bU8Hk2WaswSG287tD0QC04kDLA8B6hwlWcSbWjuVM19P763rvtK8t7VAci+BYW8xrG0BOvZfmsawr0ym1H/QSEOaX3rd5xco/wA1damuM9qb4KHj4Zp3kistkFY4huHoHk3Ux6tKbCo/G8VBHNpQzk84mEoGw2nLmSeZekrXudbhVFaY8WA4UojLIHVKlewsIbPWxQYt5EA1ipule+SeQVa+uC1dT1r+xLKJCO3LTATmqvhKd/O6Qsv9qAuhlM9DKXF/f0JGKYDngTFGrTrb+alyYN3PDZT15sX9KNg5Xul1sNaPbINXDyLRK66JCj8Azxi/NragcwIDAQAB",
+  "minimum_chrome_version": "120",
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "action": {
+    "default_title": "Socials sync",
+    "default_icon": {
+      "16": "icons/icon-16.png",
+      "32": "icons/icon-32.png"
+    }
+  },
+  "icons": {
+    "16": "icons/icon-16.png",
+    "32": "icons/icon-32.png",
+    "48": "icons/icon-48.png",
+    "128": "icons/icon-128.png"
+  },
+  "permissions": [
+    "storage"
+  ],
+  "host_permissions": [
+    "https://www.threads.com/*",
+    "https://www.threads.net/*",
+    "https://socials.johnapaz.com/*",
+    "https://socials-staging.johnapaz.workers.dev/*",
+    "http://localhost/*"
+  ],
+  "content_scripts": [
+    {
+      "matches": [
+        "https://www.threads.com/*",
+        "https://www.threads.net/*"
+      ],
+      "js": [
+        "harvest.js"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://socials.johnapaz.com/*",
+        "https://socials-staging.johnapaz.workers.dev/*",
+        "http://localhost/*"
+      ],
+      "js": [
+        "bridge.js"
+      ],
+      "run_at": "document_start"
+    }
+  ]
+}

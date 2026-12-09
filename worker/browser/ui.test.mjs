@@ -1,0 +1,171 @@
+// The /threads front end in a real browser against the local dev server (synthetic data, fake Voy
+// and enrichment): Fold 6 widths, light and dark, privacy of the public views, two-tap Voy push,
+// board moves by pointer and by keyboard, and axe accessibility checks.
+import assert from 'node:assert/strict';
+import { after, before, test } from 'node:test';
+import { readFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
+import { chromium } from './pw.mjs';
+import { startDevServer } from '../scripts/dev-server.mjs';
+
+const AXE = await readFile(createRequire(import.meta.url).resolve('axe-core/axe.min.js'), 'utf8');
+const SENTINEL = 'PRIVATE-SENTINEL-7f3a';
+const WIDTHS = { cover: { width: 360, height: 780 }, open: { width: 900, height: 1000 } };
+const VIEWS = ['Deck', 'Board', 'Themes', 'By project', 'Toolbox', 'Timeline'];
+
+let dev, browser;
+before(async () => {
+  dev = await startDevServer({ port: 0, quiet: true });
+  // Plant private data on a save that is on the public shelf.
+  await dev.env.DB.prepare('UPDATE saves SET private_text = private_text || ? WHERE id = 1').bind(` ${SENTINEL}`).run();
+  await dev.env.DB.prepare('UPDATE save_meta SET gist = ?, next_step = ?, private_note = ?, project_matches = ? WHERE save_id = 1')
+    .bind(`gist ${SENTINEL}`, `step ${SENTINEL}`, `note ${SENTINEL}`, JSON.stringify([{ spaceId: '11111111-1111-4111-8111-111111111111', why: SENTINEL }]))
+    .run();
+  browser = await chromium.launch();
+});
+after(async () => {
+  await browser?.close();
+  await dev?.close();
+});
+
+async function open({ size = WIDTHS.open, owner = false, scheme = 'light', hash = '' } = {}) {
+  const context = await browser.newContext({ viewport: size, colorScheme: scheme });
+  if (owner) await context.addCookies([{ name: 'socials_dev_owner', value: '1', url: dev.url }]);
+  await context.route('https://www.threads.com/**', (route) => route.fulfill({ contentType: 'text/javascript', body: '' }));
+  const page = await context.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+  const bodies = [];
+  page.on('response', async (r) => {
+    if (r.url().startsWith(dev.url)) bodies.push(await r.text().catch(() => ''));
+  });
+  await page.goto(`${dev.url}/threads/${hash}`);
+  await page.waitForLoadState('networkidle');
+  return { page, context, errors, bodies };
+}
+
+const overflowX = (page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+
+async function axe(page, label) {
+  await page.evaluate(AXE);
+  const result = await page.evaluate(() => axe.run(document, { runOnly: ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa', 'best-practice'] }));
+  const serious = result.violations.filter((v) => ['serious', 'critical'].includes(v.impact));
+  assert.deepEqual(serious.map((v) => `${label}: ${v.id} (${v.nodes.length}) ${v.nodes[0]?.target}`), []);
+}
+
+for (const [name, size] of Object.entries(WIDTHS)) {
+  for (const scheme of ['light', 'dark']) {
+    test(`owner workspace fits the ${name} screen (${size.width}px, ${scheme}) in every view, with no errors`, async () => {
+      const { page, context, errors } = await open({ size, owner: true, scheme, hash: '#saved' });
+      for (const view of VIEWS) {
+        await page.getByText(view, { exact: true }).click();
+        await page.waitForTimeout(150);
+        assert.equal(await overflowX(page), 0, `${view} overflows horizontally`);
+      }
+      await axe(page, `${name}/${scheme}/timeline`);
+      await page.getByText('Board', { exact: true }).click();
+      await page.locator('.card .open').first().click();
+      if (size.width >= 720) {
+        assert.ok(await page.locator('.detail-pane').isVisible(), 'detail shows beside the list on the open Fold');
+        assert.equal(await page.locator('#detail-dialog').evaluate((d) => d.open), false);
+      } else {
+        assert.equal(await page.locator('#detail-dialog').evaluate((d) => d.open), true, 'detail opens as a dialog on the cover screen');
+        await axe(page, `${name}/${scheme}/detail-dialog`);
+        await page.keyboard.press('Escape');
+        assert.equal(await page.locator('#detail-dialog').evaluate((d) => d.open), false);
+      }
+      assert.deepEqual(errors, []);
+      await context.close();
+    });
+  }
+  test(`public feed and shelf fit the ${name} screen and pass axe`, async () => {
+    const { page, context, errors } = await open({ size });
+    assert.equal(await overflowX(page), 0);
+    await axe(page, `${name}/feed`);
+    await page.getByRole('tab', { name: 'Saved' }).click();
+    await page.locator('.shelf').waitFor();
+    assert.equal(await overflowX(page), 0);
+    await axe(page, `${name}/shelf`);
+    assert.deepEqual(errors, []);
+    await context.close();
+  });
+}
+
+test('public pages never show or receive private fields', async () => {
+  const { page, context, bodies } = await open();
+  await page.getByRole('tab', { name: 'Saved' }).click();
+  await page.locator('.shelf-item').first().waitFor();
+  await page.waitForLoadState('networkidle');
+  assert.equal((await page.content()).includes(SENTINEL), false, 'rendered page');
+  assert.ok(bodies.length >= 3);
+  for (const body of bodies) assert.equal(body.includes(SENTINEL), false, 'a response body');
+  // The shelf renders official embeds (blockquote + link), never copied post text.
+  assert.equal(await page.locator('.shelf-item blockquote.text-post-media').count(), await page.locator('.shelf-item').count());
+  await context.close();
+});
+
+test('"View as visitor" hides the private workspace from the owner', async () => {
+  const { page, context } = await open({ owner: true, hash: '#saved' });
+  await page.locator('.syncbar').waitFor();
+  await page.getByRole('button', { name: 'View as visitor' }).click();
+  await page.locator('.shelf').waitFor();
+  assert.equal((await page.locator('#saved-root').innerHTML()).includes(SENTINEL), false);
+  assert.equal(await page.locator('.syncbar').count(), 0);
+  await page.getByRole('button', { name: 'View as visitor' }).click(); // back to owner
+  await page.locator('.syncbar').waitFor();
+  await context.close();
+});
+
+test('a card becomes a Voy task in two taps, and cannot be pushed twice', async () => {
+  const before = dev.voy.state.workItems.length;
+  const { page, context } = await open({ size: WIDTHS.cover, owner: true, hash: '#saved' });
+  await page.getByText('Deck', { exact: true }).click();
+  const gist = await page.locator('.deck .gist').textContent();
+  await page.getByRole('button', { name: 'Make task' }).click(); // tap 1
+  await page.getByRole('button', { name: 'Create task' }).click(); // tap 2
+  await page.getByText('Task created in Voy.').first().waitFor();
+  assert.equal(dev.voy.state.workItems.length, before + 1);
+  assert.equal(dev.voy.state.resources.length >= 1, true, 'the post is linked too');
+  // The same card now links to Voy instead of offering the action again.
+  await page.locator('.deck').getByText(/In Voy ↗ \(task in /).waitFor();
+  assert.equal(await page.locator('.deck .gist').textContent(), gist);
+  assert.equal(await page.locator('.deck').getByRole('button', { name: 'Make task' }).count(), 0);
+  await context.close();
+});
+
+test('board: drag a card by its grip to another column, or use the status menu', async () => {
+  const { page, context } = await open({ owner: true, hash: '#saved' });
+  await page.getByText('Board', { exact: true }).click();
+  const inbox = page.locator('.column', { has: page.getByRole('heading', { name: /^Inbox/ }) });
+  const doing = page.locator('.column', { has: page.getByRole('heading', { name: /^Doing/ }) });
+  const doingBefore = await doing.locator('.card').count();
+  const grip = inbox.locator('.grip').first();
+  const from = await grip.boundingBox();
+  const to = await doing.boundingBox();
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(to.x + to.width / 2, to.y + 40, { steps: 12 });
+  await page.mouse.up();
+  await page.getByText(/Moved to Doing/).first().waitFor();
+  assert.equal(await doing.locator('.card').count(), doingBefore + 1);
+  // Keyboard alternative: the status select on each card.
+  const learned = page.locator('.column', { has: page.getByRole('heading', { name: /^Learned/ }) });
+  const learnedBefore = await learned.locator('.card').count();
+  await inbox.locator('.card select').first().selectOption('learned');
+  await page.getByText(/Moved to Learned/).first().waitFor();
+  assert.equal(await learned.locator('.card').count(), learnedBefore + 1);
+  await context.close();
+});
+
+test('appearance choice persists and maps to color-scheme', async () => {
+  const { page, context } = await open();
+  await page.selectOption('#appearance', 'darker');
+  assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), 'darker');
+  await page.reload();
+  assert.equal(await page.evaluate(() => document.querySelector('meta[name="color-scheme"]').content), 'dark');
+  assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), 'darker');
+  await page.selectOption('#appearance', '');
+  assert.equal(await page.evaluate(() => document.querySelector('meta[name="color-scheme"]').content), 'light dark');
+  await context.close();
+});

@@ -1,0 +1,46 @@
+// Socials Worker. Deployed by .github/workflows/deploy.yml; see docs/setup.md for one-time steps.
+// Secrets (never in this file): THREADS_TOKEN, ANTHROPIC_API_KEY, VOY_ASSISTANT_KEY.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "socials",
+  "main": "src/index.mjs",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "assets": { "directory": "../web", "binding": "ASSETS", "run_worker_first": true },
+  "observability": { "enabled": true },
+  "env": {
+    "staging": {
+      "name": "socials-staging",
+      "workers_dev": true,
+      "d1_databases": [
+        { "binding": "DB", "database_name": "socials-staging", "database_id": "REPLACE_WITH_STAGING_D1_ID", "migrations_dir": "migrations" }
+      ],
+      "triggers": { "crons": ["17 * * * *"] },
+      "vars": {
+        "ENVIRONMENT": "staging",
+        "OWNER_EMAIL": "johnapaz@gmail.com",
+        "ACCESS_TEAM_DOMAIN": "https://johnapaz.cloudflareaccess.com",
+        "ACCESS_AUD": "REPLACE_WITH_STAGING_ACCESS_AUD",
+        "EXTENSION_IDS": "hmjkjjhnbjdolgjolkcokkclblebihno",
+        "VOY_APP_URL": "https://voy.ac"
+      }
+    },
+    "production": {
+      "name": "socials",
+      "workers_dev": false,
+      "routes": [{ "pattern": "socials.johnapaz.com", "custom_domain": true }],
+      "d1_databases": [
+        { "binding": "DB", "database_name": "socials-production", "database_id": "REPLACE_WITH_PRODUCTION_D1_ID", "migrations_dir": "migrations" }
+      ],
+      "triggers": { "crons": ["17 * * * *"] },
+      "vars": {
+        "ENVIRONMENT": "production",
+        "OWNER_EMAIL": "johnapaz@gmail.com",
+        "ACCESS_TEAM_DOMAIN": "https://johnapaz.cloudflareaccess.com",
+        "ACCESS_AUD": "REPLACE_WITH_PRODUCTION_ACCESS_AUD",
+        "EXTENSION_IDS": "hmjkjjhnbjdolgjolkcokkclblebihno",
+        "VOY_APP_URL": "https://voy.ac"
+      }
+    }
+  }
+}

@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Saved • Threads (synthetic test fixture)</title>
+<style>
+  body { margin: 0; font: 15px system-ui; }
+  #scroller { height: 100vh; overflow-y: auto; }
+  .post { border-bottom: 1px solid #ddd; padding: 12px 16px; height: 140px; overflow: hidden; box-sizing: border-box; }
+  .media { float: right; }
+  .avatar { width: 36px; height: 36px; border-radius: 50%; background: #ccc; }
+  .media { width: 120px; height: 100px; background: #eee; display: block; }
+  .spacer { width: 1px; }
+</style>
+</head>
+<body>
+<!-- Synthetic stand-in for threads.com/saved: a scrolling div (not the document), lazy batches,
+     and virtualization (only a window of rows exists in the DOM). Options via query string:
+     count, batch, delay (ms), window (rows kept in DOM), quote (1 = post 3 quotes another). -->
+<div id="scroller"><div id="top" class="spacer"></div><div id="rows"></div><div id="bottom" class="spacer"></div><div id="sentinel">Loading…</div></div>
+<script>
+  const q = new URLSearchParams(location.search);
+  const COUNT = Number(q.get('count') ?? 60), BATCH = Number(q.get('batch') ?? 15), DELAY = Number(q.get('delay') ?? 300), WINDOW = Number(q.get('window') ?? 14), ROW = 140;
+  const handles = ['paletteperson', 'cssweekly', 'novelnotes', 'toolhunter', 'focusfox'];
+  const posts = Array.from({ length: COUNT }, (_, i) => ({
+    code: `Syn${String(i).padStart(4, '0')}Q`, handle: handles[i % handles.length],
+    date: new Date(Date.UTC(2026, 10, 30) - i * 36e5).toISOString(),
+    text: `Synthetic saved post ${i}: a note about ${['color palettes', 'container queries', 'scene drafts', 'icon kits', 'weekly focus'][i % 5]}.`,
+    media: i % 7 === 0 ? 2 : i % 3 === 0 ? 1 : 0, link: i % 4 === 0 ? `https://example.org/resource-${i}?utm_source=threads` : null,
+  }));
+  let loaded = Math.min(BATCH, COUNT), loading = false;
+  const scroller = document.getElementById('scroller'), rows = document.getElementById('rows');
+  function postHtml(p, i) {
+    const quote = q.get('quote') === '1' && i === 3 ? `<div class="quoted"><a href="/@quoted/post/QuotedPost1"><time datetime="2026-11-01T00:00:00Z">Nov 1</time></a> Quoted text</div>` : '';
+    return `<article class="post"><img class="avatar" alt="" width="36" height="36" src="data:image/gif;base64,R0lGODlhAQABAAAAACw="><a href="/@${p.handle}">${p.handle}</a>
+      <a href="/@${p.handle}/post/${p.code}"><time datetime="${p.date}">${i + 1}h</time></a>
+      <div>${p.text}</div>${p.link ? `<a href="https://l.threads.com/?u=${encodeURIComponent(p.link)}&e=x">example.org/resource-${i}</a>` : ''}
+      ${'<img class="media" alt="" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=">'.repeat(p.media)}${quote}
+      <div><span>Like</span> <span>${i * 3}</span> <span>Reply</span> <span>Repost</span> <span>Share</span></div></article>`;
+  }
+  function render() {
+    const first = Math.max(0, Math.floor(scroller.scrollTop / ROW) - 2);
+    const last = Math.min(loaded, first + WINDOW);
+    document.getElementById('top').style.height = `${first * ROW}px`;
+    document.getElementById('bottom').style.height = `${(loaded - last) * ROW}px`;
+    rows.innerHTML = posts.slice(first, last).map((p, k) => postHtml(p, first + k)).join('');
+    document.getElementById('sentinel').textContent = loaded >= COUNT ? '' : 'Loading…';
+  }
+  scroller.addEventListener('scroll', () => {
+    render();
+    if (!loading && loaded < COUNT && scroller.scrollTop + scroller.clientHeight > scroller.scrollHeight - 400) {
+      loading = true;
+      setTimeout(() => { loaded = Math.min(COUNT, loaded + BATCH); loading = false; render(); }, DELAY);
+    }
+  });
+  setTimeout(render, 200);
+</script>
+</body>
+</html>

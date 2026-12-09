@@ -1,0 +1,8 @@
+node_modules/
+.wrangler/
+.dev/
+.dev.vars
+*.pem
+*.crx
+.DS_Store
+.bundle/
