@@ -10,7 +10,7 @@ export function createFeed({ isOwner }) {
   const form = document.getElementById('feed-controls');
   const statsEl = document.getElementById('feed-stats');
   let offset = 0;
-  let loading = false;
+  let pending = null; // the AbortController of the request in flight
   let searchTimer;
 
   const params = () => {
@@ -33,14 +33,20 @@ export function createFeed({ isOwner }) {
     );
   }
 
+  // A filter change (reset) replaces any request in flight, so the list always matches the
+  // latest controls and a stale "Load more" offset is never reused. "Load more" while a request
+  // is running is ignored.
   async function load(reset = true) {
-    if (loading) return;
-    loading = true;
+    if (!reset && pending) return;
+    pending?.abort();
+    const mine = new AbortController();
+    pending = mine;
     list.setAttribute('aria-busy', 'true');
     if (reset) offset = 0;
     try {
       const q = new URLSearchParams({ ...params(), offset: String(offset), limit: '20' });
-      const data = await api(`/api/socials/public/threads/feed?${q}`);
+      const data = await api(`/api/socials/public/threads/feed?${q}`, { signal: mine.signal });
+      if (pending !== mine) return;
       const cards = data.items.map(postCard);
       if (reset) replace(list, cards);
       else list.append(...cards);
@@ -61,11 +67,14 @@ export function createFeed({ isOwner }) {
       offset = data.nextOffset ?? offset;
       more.hidden = data.nextOffset === null;
     } catch (error) {
+      if (pending !== mine) return; // replaced by a newer request
       replace(list, h('p', { class: 'error', role: 'alert' }, `The feed didn’t load: ${error.message}`));
       more.hidden = true;
     } finally {
-      loading = false;
-      list.setAttribute('aria-busy', 'false');
+      if (pending === mine) {
+        pending = null;
+        list.setAttribute('aria-busy', 'false');
+      }
     }
   }
 

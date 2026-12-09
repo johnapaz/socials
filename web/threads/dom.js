@@ -68,9 +68,10 @@ export function toast(message, { ms = 4500 } = {}) {
   toastTimer = setTimeout(() => (el.hidden = true), ms);
 }
 
-export async function api(path, { method = 'GET', body } = {}) {
+export async function api(path, { method = 'GET', body, signal } = {}) {
   const response = await fetch(path, {
     method,
+    signal,
     credentials: 'same-origin',
     headers: body === undefined ? { accept: 'application/json' } : { 'content-type': 'application/json', accept: 'application/json' },
     body: body === undefined ? undefined : JSON.stringify(body),

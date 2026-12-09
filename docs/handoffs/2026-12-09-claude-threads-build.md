@@ -8,7 +8,7 @@ Agent: claude · Branch `claude/fervent-brown-zqgio8` · [johnapaz/socials#1](ht
 - **Checks**, run in the cloud container. GitHub CI passes `npm run check`, `npm test` and the browser and Lighthouse jobs; the CI run on #1 succeeded.
   - `npm run check`: passed.
   - `npm test`: 35 passed.
-  - `npm run test:browser`: 19 passed. The real extension's Sync flow finishes end to end in about 24 s against a synthetic Threads page.
+  - `npm run test:browser`: 20 passed. The real extension's Sync flow finishes end to end in about 24 s against a synthetic Threads page.
   - `npm run test:lighthouse`: accessibility 100 on all six pages.
 - **Voy `associateLink`** ([#150](https://github.com/johnapaz/voy/pull/150)):
   - Backend tests: 170 of 172 pass. The 2 failures also fail on `main` in a shallow clone.
@@ -17,6 +17,7 @@ Agent: claude · Branch `claude/fervent-brown-zqgio8` · [johnapaz/socials#1](ht
   - A full sync counts as complete only after empty rounds at the bottom of the list; a scroller that stops early ends incomplete.
   - Leaving Saved mid-run cancels the harvest and sends nothing.
   - Enrichment ids go to D1 in chunks of 90; the test D1 shim now enforces D1's 100-parameter limit.
+  - A feed filter change replaces any request in flight, so the list always matches the latest filter.
   - Voy #150: link keys keep path and query case.
 - **Cloudflare, created 2026-12-09:**
   - D1 database `socials-staging` (`937ac522-…`).

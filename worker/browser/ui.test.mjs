@@ -92,6 +92,25 @@ for (const [name, size] of Object.entries(WIDTHS)) {
   });
 }
 
+test('changing a feed filter while a request is in flight shows the latest filter', async () => {
+  const { page, context, errors } = await open();
+  // Make the "Posts" request slow so the "Replies" request is sent while it is still pending.
+  await page.route('**/api/socials/public/threads/feed?*', async (route) => {
+    if (new URL(route.request().url()).searchParams.get('type') === 'posts') await new Promise((r) => setTimeout(r, 1500));
+    await route.continue().catch(() => {}); // an aborted request has nothing to continue
+  });
+  const controls = page.locator('#feed-controls');
+  await controls.locator('label', { hasText: /^\s*Posts\s*$/ }).click();
+  await controls.locator('label', { hasText: /^\s*Replies\s*$/ }).click();
+  await page.waitForTimeout(2500); // past the slow response
+  const labels = await page.locator('#feed-list article.post').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')));
+  assert.ok(labels.length > 0);
+  assert.ok(labels.every((l) => l.startsWith('Reply')), labels.join(' | '));
+  assert.equal(await page.locator('#feed-list').getAttribute('aria-busy'), 'false');
+  assert.deepEqual(errors.filter((e) => !/abort/i.test(e)), []);
+  await context.close();
+});
+
 test('public pages never show or receive private fields', async () => {
   const { page, context, bodies } = await open();
   await page.getByRole('tab', { name: 'Saved' }).click();
