@@ -68,12 +68,18 @@ export function createSaved({ root, mode, onSignedOut }) {
   // is in visitor mode, must not put private data back on screen or in memory.
   let epoch = 0;
   const stillOwner = (e) => e === epoch && mode() === 'owner';
+  // Bumped by every render of the root. A shelf response that arrives after a newer render (for
+  // example the owner switched to visitor view and straight back) must not replace it.
+  let view = 0;
 
   // ---------- Public shelf ----------
   async function renderPublic() {
+    const mine = ++view;
+    const current = () => mine === view && mode() !== 'owner';
     replace(root, h('p', { class: 'muted', 'aria-busy': 'true' }, 'Loading the shelf…'));
     try {
       const { items } = await api('/api/socials/public/threads/shelf');
+      if (!current()) return;
       if (!items.length) {
         replace(root, h('div', { class: 'empty' }, h('h2', {}, 'Nothing on the shelf yet'), h('p', {}, 'John shares a few saved posts here when they’re worth passing on.')));
         return;
@@ -97,6 +103,7 @@ export function createSaved({ root, mode, onSignedOut }) {
       );
       loadEmbeds();
     } catch (error) {
+      if (!current()) return;
       replace(root, h('p', { class: 'error', role: 'alert' }, `The shelf didn’t load: ${error.message}`));
     }
   }
@@ -809,6 +816,7 @@ export function createSaved({ root, mode, onSignedOut }) {
 
   function renderAll({ keepDeck = false } = {}) {
     if (mode() !== 'owner') return renderPublic();
+    view++;
     if (!keepDeck) state.deck = null;
     if (!state.saves.length && !state.includeRemoved) {
       els.syncbar = syncbar();
@@ -845,6 +853,7 @@ export function createSaved({ root, mode, onSignedOut }) {
         return renderPublic();
       }
       if (!state.loaded) {
+        view++;
         replace(root, h('p', { class: 'muted', 'aria-busy': 'true' }, 'Loading your saved posts…'));
         try {
           await loadOwner();

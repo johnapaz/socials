@@ -166,6 +166,23 @@ test('switching to visitor view while Voy is answering never opens the private V
   await context.close();
 });
 
+test('a slow shelf response never replaces the workspace after switching back to owner view', async () => {
+  const { page, context } = await open({ owner: true, hash: '#saved' });
+  await page.locator('.syncbar').waitFor();
+  await page.route('**/api/socials/public/threads/shelf', async (route) => {
+    await new Promise((r) => setTimeout(r, 1500));
+    await route.continue().catch(() => {});
+  });
+  const toggle = page.getByRole('button', { name: 'View as visitor' });
+  await toggle.click(); // visitor: shelf request starts
+  await toggle.click(); // straight back to owner
+  await page.locator('.syncbar').waitFor();
+  await page.waitForTimeout(2500); // past the slow shelf response
+  assert.equal(await page.locator('#saved-root .syncbar').count(), 1, 'the workspace is still shown');
+  assert.equal(await page.locator('#saved-root .shelf').count(), 0);
+  await context.close();
+});
+
 test('search narrows the deck, and clearing it brings the cards back', async () => {
   const { page, context } = await open({ owner: true, hash: '#saved' });
   await page.getByText('Deck', { exact: true }).click();
