@@ -1,7 +1,7 @@
 // Socials Worker: /socials front end, /socials/api/public/* (open), /socials/api/owner/* (Access + JWT).
 import { withSecurityHeaders } from './security.mjs';
 import { createAuth } from './auth.mjs';
-import { PENDING, enrichSaves } from './enrich.mjs';
+import { AWAITING, PENDING, enrichSaves } from './enrich.mjs';
 import { feedStats, listFeed, maybeRefreshToken, refreshFeed } from './feed.mjs';
 import { HttpError, errorResponse, json, nowIso, readJson } from './http.mjs';
 import { getOwnerSave, listOwnerSaves, listPublicShelf, patchSave, renameTheme } from './saves.mjs';
@@ -89,7 +89,7 @@ async function ownerRoute(request, env, ctx, path, deps) {
     if (result.skipped) throw new HttpError(503, 'enrichment_not_configured', result.skipped);
     const nowIso = new Date().toISOString();
     const counts = await db
-      .prepare(`SELECT SUM(CASE WHEN ${PENDING} THEN 1 ELSE 0 END) AS remaining, SUM(CASE WHEN s.removed_at IS NULL AND m.enriched_at IS NULL AND m.enrich_retry_at > ? THEN 1 ELSE 0 END) AS later FROM saves s JOIN save_meta m ON m.save_id = s.id`)
+      .prepare(`SELECT SUM(CASE WHEN ${PENDING} THEN 1 ELSE 0 END) AS remaining, SUM(CASE WHEN ${AWAITING} AND m.enrich_retry_at > ? THEN 1 ELSE 0 END) AS later FROM saves s JOIN save_meta m ON m.save_id = s.id`)
       .bind(nowIso, nowIso)
       .first();
     return json({ ...result, remaining: counts?.remaining ?? 0, retryingLater: counts?.later ?? 0 });

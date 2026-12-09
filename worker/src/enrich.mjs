@@ -105,8 +105,11 @@ async function existingThemes(db) {
 export const RETRY_BASE_MS = 3_600_000;
 export const RETRY_MAX_MS = 7 * 24 * 3_600_000;
 export const retryDelayMs = (attempts) => Math.min(RETRY_MAX_MS, RETRY_BASE_MS * 2 ** Math.max(0, attempts - 1));
-// Saves due for an automatic summary now. Bind the current ISO time for the one parameter.
-export const PENDING = 's.removed_at IS NULL AND m.enriched_at IS NULL AND (m.enrich_retry_at IS NULL OR m.enrich_retry_at <= ?)';
+// Saves waiting for an automatic summary: never summarised, or a re-summary that failed (its
+// previous summary stays until a retry succeeds).
+export const AWAITING = 's.removed_at IS NULL AND (m.enriched_at IS NULL OR m.enrich_error IS NOT NULL)';
+// Of those, the ones due now. Bind the current ISO time for the one parameter.
+export const PENDING = `${AWAITING} AND (m.enrich_retry_at IS NULL OR m.enrich_retry_at <= ?)`;
 
 // Enriches the given save ids (or, with ids = null, up to `limit` saves never enriched).
 export async function enrichSaves(env, ids, { model = createModel(env), now = () => new Date().toISOString(), limit = 25, targets } = {}) {

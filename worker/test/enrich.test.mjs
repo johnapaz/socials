@@ -120,6 +120,37 @@ test('saves that keep failing back off and never hold up newer saves', async () 
   assert.equal(direct.enriched, 1);
 });
 
+test('a failed re-summary keeps the old summary and is retried automatically after its backoff', async () => {
+  const app = makeApp();
+  const env = makeEnv();
+  await sync(app, env, [item({ code: 'Again', text: 'summarise me again' })]);
+  let clock = Date.parse('2026-12-09T00:00:00Z');
+  const now = () => new Date(clock).toISOString();
+  const answer = (gist) => async () => ({ gist, next_step: 's', effort_min: 3, themes: ['t'], project_matches: [], tools: [] });
+  assert.equal((await enrichSaves(env, null, { model: answer('First gist'), targets, now })).enriched, 1);
+  const { id } = await env.DB.prepare("SELECT id FROM saves WHERE post_code = 'Again'").first();
+  // "Summarise" on the card fails: the first summary stays and a retry is scheduled.
+  clock += 60_000;
+  const failed = await enrichSaves(env, [id], { model: async () => { throw new Error('model busy'); }, targets, now });
+  assert.equal(failed.errors.length, 1);
+  let meta = await env.DB.prepare('SELECT gist, enrich_error, enrich_retry_at FROM save_meta WHERE save_id = ?').bind(id).first();
+  assert.equal(meta.gist, 'First gist');
+  assert.equal(meta.enrich_error, 'model busy');
+  // Before the backoff ends nothing runs; afterwards the automatic run retries it.
+  clock += 60_000;
+  assert.equal((await enrichSaves(env, null, { model: answer('Too early'), targets, now })).enriched, 0);
+  clock += retryDelayMs(1);
+  assert.equal((await enrichSaves(env, null, { model: answer('Second gist'), targets, now })).enriched, 1);
+  meta = await env.DB.prepare('SELECT gist, enrich_error, enrich_retry_at, enrich_attempts FROM save_meta WHERE save_id = ?').bind(id).first();
+  assert.equal(meta.gist, 'Second gist');
+  assert.equal(meta.enrich_error, null);
+  assert.equal(meta.enrich_retry_at, null);
+  assert.equal(meta.enrich_attempts, 0);
+  // Once it succeeds it is not redone.
+  clock += retryDelayMs(5);
+  assert.equal((await enrichSaves(env, null, { model: answer('Third gist'), targets, now })).enriched, 0);
+});
+
 test('enriching more than 100 explicit ids stays within D1 parameter limits', async () => {
   const app = makeApp();
   const env = makeEnv();
