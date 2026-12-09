@@ -1,0 +1,40 @@
+# 2026-12-09 — Claude — johnapaz.com/threads first build
+
+Agent: claude · Branch `claude/fervent-brown-zqgio8` · [johnapaz/socials#1](https://github.com/johnapaz/socials/pull/1) · Voy [johnapaz/voy#150](https://github.com/johnapaz/voy/pull/150) (issue [johnapaz/voy#149](https://github.com/johnapaz/voy/issues/149))
+
+## Done and verified
+
+- Phases 0–5 are built. See [README](../../README.md), [ADR 0001](../decisions/0001-architecture.md), [sync](../sync.md) and [setup](../setup.md).
+- **Checks**, run in the cloud container. GitHub CI passes `npm run check`, `npm test` and the browser and Lighthouse jobs; the CI run on #1 succeeded.
+  - `npm run check`: passed.
+  - `npm test`: 34 passed.
+  - `npm run test:browser`: 16 passed. The real extension's Sync flow finishes end to end in about 24 s against a synthetic Threads page.
+  - `npm run test:lighthouse`: accessibility 100 on all six pages.
+- **Voy `associateLink`** ([#150](https://github.com/johnapaz/voy/pull/150)):
+  - Backend tests: 170 of 172 pass. The 2 failures also fail on `main` in a shallow clone.
+  - Web: unit 139 passed, e2e 81 passed. Both contract pin scripts pass.
+- **Cloudflare, created 2026-12-09:**
+  - D1 database `socials-staging` (`937ac522-…`).
+  - Access app "Socials staging": the whole `socials-staging.johnapaz.workers.dev`, John only, 24 h. Its AUD is in `wrangler.jsonc`.
+  - Access app "Socials staging health (bypass)": `/api/socials/health` only.
+
+## Not done, and why
+
+| Item | Blocked on |
+| --- | --- |
+| Staging deploy | Repository secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` (John). Once they're set, merging to `main`, or running **Deploy** by hand, migrates D1, deploys, and checks the served version. |
+| Feed data, summaries, Voy push on staging | Worker secrets `THREADS_TOKEN`, `ANTHROPIC_API_KEY`, `VOY_ASSISTANT_KEY` ([setup](../setup.md) steps 3–5). |
+| Add as resource | Merge and release of Voy #150 (owner decision: Voy contract change). |
+| Production | John's choice of address (`socials.johnapaz.com` recommended; the apex `/threads` is a whole-site proxy change), then a production D1 and Access app. |
+| Real-world sync | Loading the extension in John's Chrome. Never run against the real threads.com yet. |
+
+## Unverified
+
+- The harvester's selectors against the live threads.com Saved page (only a synthetic page so far).
+- Chrome sending the Access cookie on direct service-worker posts. The Sync button uses the site-tab path, which is tested.
+- Threads API field names and insights against a real token (only fakes so far).
+
+## Next
+
+1. John: the two repository secrets, then the three Worker secrets, then load the extension ([setup](../setup.md)).
+2. Agent: merge #1 when CI is green, watch the staging deploy, then run setup step 7 with John and fix whatever the live Threads markup needs.

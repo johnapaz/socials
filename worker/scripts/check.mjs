@@ -54,7 +54,7 @@ for (const [name, env] of Object.entries(wrangler.env)) {
   if (!ids.includes(extensionId)) problems.push(`wrangler env.${name}: EXTENSION_IDS does not include the extension's ID ${extensionId}`);
   if (env.vars?.AUTH_MODE === 'local-dev') problems.push(`wrangler env.${name}: AUTH_MODE local-dev is for localhost only`);
   for (const key of ['OWNER_EMAIL', 'ACCESS_TEAM_DOMAIN', 'ACCESS_AUD']) if (!env.vars?.[key]) problems.push(`wrangler env.${name}: ${key} missing`);
-  const placeholders = JSON.stringify(env).match(/REPLACE_WITH_[A-Z_]+/g);
+  const placeholders = JSON.stringify(env).match(/REPLACE_WITH_[A-Z0-9_]+/g);
   if (placeholders && process.env.CHECK_DEPLOY === name) problems.push(`wrangler env.${name}: placeholders left: ${[...new Set(placeholders)].join(', ')}`);
 }
 

@@ -21,6 +21,8 @@ Secrets John manages, all set once: `THREADS_TOKEN` (refreshed by the Worker aft
 
 Each environment also gets a small **Bypass** Access application for the single path `<host>/api/socials/health`. That path returns only `{ok, version, environment}`, so the deploy workflow can confirm the served version without a token.
 
+**Staging is created** (2026-12-09): D1 `socials-staging`, the Access apps "Socials staging" and "Socials staging health (bypass)". Their IDs are in `wrangler.jsonc`. Production waits on John's choice of address.
+
 Put each database's ID into `worker/wrangler.jsonc` (`database_id`) and each Access application's audience tag into `ACCESS_AUD`. `npm run check` with `CHECK_DEPLOY=staging` (or `production`) refuses to deploy while a `REPLACE_WITH_…` placeholder remains. Session length: 24 h. Set the application's cookie `SameSite` to **None** (or Lax) so the extension's direct posts carry it.
 
 ## 3. Threads API token (John)

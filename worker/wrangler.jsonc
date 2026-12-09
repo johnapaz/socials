@@ -13,14 +13,14 @@
       "name": "socials-staging",
       "workers_dev": true,
       "d1_databases": [
-        { "binding": "DB", "database_name": "socials-staging", "database_id": "REPLACE_WITH_STAGING_D1_ID", "migrations_dir": "migrations" }
+        { "binding": "DB", "database_name": "socials-staging", "database_id": "937ac522-9cfc-47a5-bab9-acd3cae8f44e", "migrations_dir": "migrations" }
       ],
       "triggers": { "crons": ["17 * * * *"] },
       "vars": {
         "ENVIRONMENT": "staging",
         "OWNER_EMAIL": "johnapaz@gmail.com",
         "ACCESS_TEAM_DOMAIN": "https://johnapaz.cloudflareaccess.com",
-        "ACCESS_AUD": "REPLACE_WITH_STAGING_ACCESS_AUD",
+        "ACCESS_AUD": "29eb5ff252bc43f6fb941f2fcdc2c32ee67f2bf7c68d6e3975add925cfc78f04",
         "EXTENSION_IDS": "hmjkjjhnbjdolgjolkcokkclblebihno",
         "VOY_APP_URL": "https://voy.ac"
       }
