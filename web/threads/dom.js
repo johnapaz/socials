@@ -96,5 +96,8 @@ export function weekKey(iso) {
   const d = new Date(iso);
   const day = (d.getDay() + 6) % 7;
   const monday = new Date(d.getFullYear(), d.getMonth(), d.getDate() - day);
-  return monday.toISOString().slice(0, 10);
+  // Format from the local calendar date: toISOString() would shift to UTC and, east of UTC,
+  // land on Sunday.
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${monday.getFullYear()}-${pad(monday.getMonth() + 1)}-${pad(monday.getDate())}`;
 }
