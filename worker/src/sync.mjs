@@ -91,8 +91,10 @@ export async function applySync(db, payload, { now, source = 'extension' }) {
         ids.push(...results.map((r) => r.id));
       }
       newIds = ids;
-      await batched(db, ids.map((id) => db.prepare('INSERT OR IGNORE INTO save_meta (save_id, updated_at) VALUES (?, ?)').bind(id, startedAt)));
     }
+    // Every save needs its metadata row. Creating them for all saves that lack one (not only this
+    // run's new saves) also repairs a run that failed between the two inserts and was retried.
+    await db.prepare('INSERT OR IGNORE INTO save_meta (save_id, updated_at) SELECT id, ? FROM saves WHERE id NOT IN (SELECT save_id FROM save_meta)').bind(startedAt).run();
 
     // Near-duplicates: compare new or changed texts with everything already stored.
     if (textChanged.length) {

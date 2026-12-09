@@ -98,3 +98,27 @@ test('a harvesting tab that goes silent loses the lock and can no longer upload 
     w.restore();
   }
 });
+
+test('two tabs asking at the same moment: only one full harvest is allowed', async () => {
+  const w = await loadWorker();
+  try {
+    const answers = await Promise.all([w.send(7, { type: 'may-harvest', mode: 'full' }), w.send(8, { type: 'may-harvest', mode: 'full' })]);
+    assert.deepEqual(answers.map((a) => a.ok).sort(), [false, true]);
+  } finally {
+    w.restore();
+  }
+});
+
+test('a late progress report never revives a lock the finished harvest released', async () => {
+  const w = await loadWorker();
+  try {
+    assert.equal((await w.send(7, { type: 'may-harvest', mode: 'full' })).ok, true);
+    const done = w.send(7, { type: 'harvest', mode: 'full', complete: true, items: [{ url: 'https://www.threads.com/@a/post/ABCDE' }] });
+    const late = w.send(7, { type: 'progress', found: 1 });
+    await Promise.all([done, late]);
+    w.advance(11 * 60_000);
+    assert.equal((await w.send(8, { type: 'may-harvest', mode: 'full' })).ok, true, 'no stale lock left behind');
+  } finally {
+    w.restore();
+  }
+});

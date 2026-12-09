@@ -90,6 +90,17 @@ function errorMessage(result, origin) {
   return `The site could not save the sync (${result.data?.error ?? result.status}).`;
 }
 
+// Messages are handled concurrently, and every check below reads and then writes chrome.storage
+// across awaits. Taking the sync lock (button start, harvest permission) goes through this
+// one queue (so do progress, the final harvest and closing the tab), so two tabs asking at the same
+// moment can never both be allowed to scroll, and a late progress report can't revive a released lock.
+let lockQueue = Promise.resolve();
+function withSyncLock(fn) {
+  const run = lockQueue.then(fn, fn);
+  lockQueue = run.catch(() => {});
+  return run;
+}
+
 async function startFullSync(siteTabId, origin, trigger) {
   const active = await getActive();
   if (active) return { busy: true, found: active.found ?? 0 };
@@ -213,22 +224,24 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       const pageUrl = sender.url ?? tab?.url ?? '';
       if (!isSitePage(pageUrl)) return { error: 'Sync requests are only accepted from the Socials site.' };
       const origin = new URL(pageUrl).origin;
-      return startFullSync(tab?.id ?? null, origin, message.trigger);
+      return withSyncLock(() => startFullSync(tab?.id ?? null, origin, message.trigger));
     }
     if (!isThreads(tab?.url)) return { error: 'unexpected sender' };
-    if (message?.type === 'may-harvest') return mayHarvest(message.mode, tab.id);
-    if (message?.type === 'progress') return onProgress(Number(message.found) || 0, tab.id);
-    if (message?.type === 'harvest') return onHarvest(message, tab.id);
+    if (message?.type === 'may-harvest') return withSyncLock(() => mayHarvest(message.mode, tab.id));
+    if (message?.type === 'progress') return withSyncLock(() => onProgress(Number(message.found) || 0, tab.id));
+    if (message?.type === 'harvest') return withSyncLock(() => onHarvest(message, tab.id));
     return { error: 'unknown message' };
   })().then(sendResponse, (error) => sendResponse({ error: String(error?.message ?? error) }));
   return true;
 });
 
 // If John closes the Threads tab mid-sync, tell the site and release the lock.
-chrome.tabs.onRemoved.addListener(async (tabId) => {
-  const active = await getActive();
-  if (active?.threadsTabId !== tabId) return;
-  await chrome.storage.session.remove('active');
-  await badge('');
-  await relay(active.siteTabId, { type: 'sync-error', message: 'Sync stopped: the Threads tab was closed.' });
-});
+chrome.tabs.onRemoved.addListener((tabId) =>
+  withSyncLock(async () => {
+    const active = await getActive();
+    if (active?.threadsTabId !== tabId) return;
+    await chrome.storage.session.remove('active');
+    await badge('');
+    await relay(active.siteTabId, { type: 'sync-error', message: 'Sync stopped: the Threads tab was closed.' });
+  }),
+);

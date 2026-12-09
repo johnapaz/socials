@@ -134,3 +134,26 @@ test('a complete harvest that fails partway is never the last full sync', async 
   const after = (await call(app, env, '/socials/api/owner/status', { owner: true })).data.sync;
   assert.ok(after.lastFull && after.lastFull.error === null, 'a later good run counts');
 });
+
+test('retrying a sync that failed before metadata was written repairs every card', async () => {
+  const app = makeApp();
+  const env = makeEnv();
+  const db = env.DB;
+  const failing = new Proxy(db, {
+    get(target, prop) {
+      if (prop === 'prepare') return (sql) => (/INTO save_meta/.test(sql) ? (() => { throw new Error('synthetic D1 failure'); })() : target.prepare(sql));
+      const value = Reflect.get(target, prop);
+      return typeof value === 'function' ? value.bind(target) : value;
+    },
+  });
+  const harvest = [item(), item(), item()];
+  assert.equal((await sync(app, { ...env, DB: failing }, harvest)).status, 500);
+  const retry = await sync(app, env, harvest);
+  assert.equal(retry.status, 200);
+  assert.equal(retry.data.new, 0, 'the saves already existed');
+  const { n } = await db.prepare('SELECT COUNT(*) AS n FROM save_meta').first();
+  assert.equal(n, 3, 'every save has its metadata row');
+  const [first] = await saves(app, env);
+  const edit = await call(app, env, `/socials/api/owner/threads/saves/${first.id}`, { method: 'PATCH', owner: true, body: { themes: ['mine'] } });
+  assert.equal(edit.status, 200, 'cards are editable again');
+});
