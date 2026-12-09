@@ -7,7 +7,7 @@ Agent: claude · Branch `claude/fervent-brown-zqgio8` · [johnapaz/socials#1](ht
 - Phases 0–5 are built. See [README](../../README.md), [ADR 0001](../decisions/0001-architecture.md), [sync](../sync.md) and [setup](../setup.md).
 - **Checks**, run in the cloud container. GitHub CI passes `npm run check`, `npm test` and the browser and Lighthouse jobs; the CI run on #1 succeeded.
   - `npm run check`: passed.
-  - `npm test`: 51 passed.
+  - `npm test`: 52 passed.
   - `npm run test:browser`: 31 passed. The real extension's Sync flow finishes end to end in about 24 s against a synthetic Threads page.
   - `npm run test:lighthouse`: accessibility 100 on all six pages.
 - **Voy `associateLink`** ([#150](https://github.com/johnapaz/voy/pull/150)):

@@ -87,7 +87,7 @@ Only Threads' official embed (`blockquote.text-post-media` plus `threads.com/emb
 - The Worker calls Voy's assistant tools API (`get_portfolio`, `apply_command`) with an assistant key John creates once in Voy with a passkey. **Secret:** `VOY_ASSISTANT_KEY`. This is the supported surface, and every change shows in Voy under the assistant's name ("Socials").
 - **Make it a task:** `createWorkItem` (name = `next_step`, ≤160 characters) in the chosen Space or Effort, plus the post linked to the same place as a resource, because a work item has no body or URL field.
 - **Add as resource:** needs a Voy change. A small Voy PR adds `associateLink` (`provider` `threads`/`link`, https URL, name) next to `associateRepository`, following Voy's issue, contract and test rules. Until that merges and deploys, the button explains what's missing instead of failing silently.
-- **Idempotency:** `actions` has `UNIQUE(save_id, kind)` and stores `voy_id`. Before creating a work item, the Worker looks in the portfolio for one with the same name in the same place, to cover a crash between Voy's commit and ours. On `revision_conflict` it reads again and retries once.
+- **Idempotency:** `actions` has `UNIQUE(save_id, kind)` and stores `voy_id`. Before creating a work item, the Worker looks in the portfolio for one with the same name in the same place, to cover a crash between Voy's commit and ours. On `revision_conflict` it reads again and retries once. A send first claims its `actions` row atomically (a claim token, held for at most 2 minutes), so a second tab sending the same card at the same time is refused with `voy_action_in_progress` instead of writing to Voy too; only the claim holder records the outcome.
 
 ## Consequences
 

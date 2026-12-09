@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createVoyClient } from '../src/voy.mjs';
-import { fakeVoy } from '../dev/fakes.mjs';
+import { VOY_ACTION_LEASE_MS, createVoyClient } from '../src/voy.mjs';
+import { FAKE_SPACES, fakeVoy } from '../dev/fakes.mjs';
 import { call, item, makeApp, makeEnv, sync } from './helpers.mjs';
 
 const SPACE = '11111111-1111-4111-8111-111111111111';
@@ -33,14 +33,37 @@ test('Make it a task creates one work item and links the post; repeating does no
 });
 
 test('a crash after Voy committed is recovered without a duplicate task', async () => {
-  const { voy, env, push, save } = await setup();
+  const { voy, env, app, push, save } = await setup();
   await push({ kind: 'voy_task', spaceId: SPACE });
-  // Simulate our row never recording success.
-  await env.DB.prepare("UPDATE actions SET state = 'pending', voy_id = NULL WHERE save_id = ?").bind(save.id).run();
+  // Simulate our row never recording success: the request died holding its claim.
+  const crashedAt = new Date(app.clock.now() - 30_000).toISOString();
+  await env.DB.prepare("UPDATE actions SET state = 'pending', voy_id = NULL, claim = 'dead', updated_at = ? WHERE save_id = ?").bind(crashedAt, save.id).run();
+  const held = await push({ kind: 'voy_task', spaceId: SPACE });
+  assert.equal(held.status, 409, 'a recent claim still holds the card');
+  assert.equal(held.data.error, 'voy_action_in_progress');
+  // Once the lease runs out the claim is taken over, and Voy's dedupe stops a second task.
+  const expired = new Date(app.clock.now() - VOY_ACTION_LEASE_MS - 1000).toISOString();
+  await env.DB.prepare('UPDATE actions SET updated_at = ? WHERE save_id = ?').bind(expired, save.id).run();
   const r = await push({ kind: 'voy_task', spaceId: SPACE });
   assert.equal(r.status, 200);
   assert.equal(r.data.voyId, 'w1');
   assert.equal(voy.state.workItems.length, 1);
+});
+
+test('two tabs sending one card at once: one send wins, the other is refused, and the record matches Voy', async () => {
+  const OTHER = FAKE_SPACES[1].id;
+  const { voy, env, push, save } = await setup({ spaces: FAKE_SPACES.slice(0, 2) });
+  const [a, b] = await Promise.all([push({ kind: 'voy_task', spaceId: SPACE }), push({ kind: 'voy_task', spaceId: OTHER })]);
+  assert.deepEqual([a.status, b.status].sort(), [200, 409], JSON.stringify([a.data, b.data]));
+  const refused = a.status === 409 ? a : b;
+  assert.equal(refused.data.error, 'voy_action_in_progress');
+  assert.equal(voy.state.workItems.length, 1, 'only one task reaches Voy');
+  const row = await env.DB.prepare("SELECT state, voy_id, voy_space_id, claim FROM actions WHERE save_id = ? AND kind = 'voy_task'").bind(save.id).first();
+  const task = voy.state.workItems[0];
+  assert.equal(row.state, 'done');
+  assert.equal(row.voy_id, task.id);
+  assert.equal(row.voy_space_id, task.spaceId, 'stored target is where the task was created');
+  assert.equal(row.claim, null);
 });
 
 test('Add as resource links the post; a revision conflict is retried once', async () => {

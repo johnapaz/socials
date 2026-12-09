@@ -136,6 +136,9 @@ async function createTask(client, save, spaceId, effortId) {
   return createdId(result, 'workItems');
 }
 
+// How long a send to Voy holds its card before a crashed request's claim can be taken over.
+export const VOY_ACTION_LEASE_MS = 2 * 60_000;
+
 export async function pushToVoy(env, save, { kind, spaceId, effortId = null }, { now, client = createVoyClient(env) }) {
   if (!['voy_resource', 'voy_task'].includes(kind)) throw new HttpError(400, 'invalid_action');
   if (typeof spaceId !== 'string' || !spaceId) throw new HttpError(400, 'invalid_action', 'spaceId required');
@@ -144,13 +147,24 @@ export async function pushToVoy(env, save, { kind, spaceId, effortId = null }, {
   const existing = await db.prepare('SELECT * FROM actions WHERE save_id = ? AND kind = ?').bind(save.id, kind).first();
   if (existing?.state === 'done') return { already: true, voyId: existing.voy_id, spaceId: existing.voy_space_id, effortId: existing.voy_effort_id };
   const t = now();
-  await db
+  // Claim the action atomically before writing to Voy. A send already in flight holds it, so a second
+  // tab is refused instead of writing to Voy too. A claim older than the lease (a crashed request) can
+  // be taken over; Voy's own dedupe then stops a duplicate.
+  const claim = crypto.randomUUID();
+  const staleBefore = new Date(Date.parse(t) - VOY_ACTION_LEASE_MS).toISOString();
+  const claimed = await db
     .prepare(
-      `INSERT INTO actions (save_id, kind, state, voy_space_id, voy_effort_id, created_at, updated_at) VALUES (?, ?, 'pending', ?, ?, ?, ?)
-       ON CONFLICT (save_id, kind) DO UPDATE SET state = 'pending', voy_space_id = excluded.voy_space_id, voy_effort_id = excluded.voy_effort_id, error = NULL, updated_at = excluded.updated_at`,
+      `INSERT INTO actions (save_id, kind, state, voy_space_id, voy_effort_id, claim, created_at, updated_at) VALUES (?, ?, 'pending', ?, ?, ?, ?, ?)
+       ON CONFLICT (save_id, kind) DO UPDATE SET state = 'pending', voy_space_id = excluded.voy_space_id, voy_effort_id = excluded.voy_effort_id, claim = excluded.claim, error = NULL, updated_at = excluded.updated_at
+       WHERE actions.state = 'failed' OR (actions.state = 'pending' AND actions.updated_at <= ?)`,
     )
-    .bind(save.id, kind, spaceId, effortId, t, t)
+    .bind(save.id, kind, spaceId, effortId, claim, t, t, staleBefore)
     .run();
+  if (!claimed.meta?.changes) {
+    const current = await db.prepare('SELECT * FROM actions WHERE save_id = ? AND kind = ?').bind(save.id, kind).first();
+    if (current?.state === 'done') return { already: true, voyId: current.voy_id, spaceId: current.voy_space_id, effortId: current.voy_effort_id };
+    throw new HttpError(409, 'voy_action_in_progress', 'This card is already being sent to Voy. Wait for that to finish, then refresh.');
+  }
   try {
     let voyId;
     let linkNote = null;
@@ -165,10 +179,18 @@ export async function pushToVoy(env, save, { kind, spaceId, effortId = null }, {
         linkNote = error.code === 'voy_links_unsupported' ? 'Task created. The post link wasn’t attached because this Voy server cannot store links yet.' : 'Task created. Attaching the post link failed.';
       }
     }
-    await db.prepare("UPDATE actions SET state = 'done', voy_id = ?, error = NULL, updated_at = ? WHERE save_id = ? AND kind = ?").bind(voyId, now(), save.id, kind).run();
+    // Only the request that still holds the claim records the outcome, so the stored target always
+    // matches the stored Voy id.
+    await db
+      .prepare("UPDATE actions SET state = 'done', voy_id = ?, error = NULL, claim = NULL, updated_at = ? WHERE save_id = ? AND kind = ? AND claim = ?")
+      .bind(voyId, now(), save.id, kind, claim)
+      .run();
     return { already: false, voyId, spaceId, effortId, note: linkNote };
   } catch (error) {
-    await db.prepare("UPDATE actions SET state = 'failed', error = ?, updated_at = ? WHERE save_id = ? AND kind = ?").bind(String(error.code ?? error.message).slice(0, 200), now(), save.id, kind).run();
+    await db
+      .prepare("UPDATE actions SET state = 'failed', error = ?, claim = NULL, updated_at = ? WHERE save_id = ? AND kind = ? AND claim = ?")
+      .bind(String(error.code ?? error.message).slice(0, 200), now(), save.id, kind, claim)
+      .run();
     throw error;
   }
 }
