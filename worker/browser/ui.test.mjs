@@ -144,6 +144,28 @@ test('when the sign-in expires, private content leaves the screen and memory', a
   await context.close();
 });
 
+test('switching to visitor view while Voy is answering never opens the private Voy dialog', async () => {
+  const { page, context } = await open({ owner: true, hash: '#saved' });
+  // Voy targets are slow, so "Make task" is still waiting when the owner switches views.
+  await page.route('**/api/socials/owner/voy/targets', async (route) => {
+    await new Promise((r) => setTimeout(r, 1500));
+    await route.continue().catch(() => {});
+  });
+  await page.evaluate(() => sessionStorage.removeItem('socials-as-visitor'));
+  await page.reload();
+  await page.getByText('Deck', { exact: true }).click();
+  const gist = (await page.locator('.deck .gist').textContent()).trim();
+  await page.locator('.deck').getByRole('button', { name: 'Make task' }).click();
+  await page.getByRole('button', { name: 'View as visitor' }).click();
+  await page.locator('#saved-root .shelf').waitFor();
+  await page.waitForTimeout(2500); // past the slow Voy response
+  assert.equal(await page.locator('#voy-dialog').evaluate((d) => d.open), false);
+  assert.equal((await page.locator('#voy-dialog-desc').textContent()).includes(gist), false);
+  assert.equal((await page.content()).includes(SENTINEL), false);
+  await page.getByRole('button', { name: 'View as visitor' }).click(); // back to owner for later tests
+  await context.close();
+});
+
 test('search narrows the deck, and clearing it brings the cards back', async () => {
   const { page, context } = await open({ owner: true, hash: '#saved' });
   await page.getByText('Deck', { exact: true }).click();

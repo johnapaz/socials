@@ -64,6 +64,10 @@ export function createSaved({ root, mode, onSignedOut }) {
     loaded: false,
   };
   const els = {};
+  // Bumped when the owner's sign-in ends. A response that arrives after that, or while the page
+  // is in visitor mode, must not put private data back on screen or in memory.
+  let epoch = 0;
+  const stillOwner = (e) => e === epoch && mode() === 'owner';
 
   // ---------- Public shelf ----------
   async function renderPublic() {
@@ -99,13 +103,16 @@ export function createSaved({ root, mode, onSignedOut }) {
 
   // ---------- Data ----------
   async function loadOwner() {
+    const e = epoch;
     const [savesRes, status] = await Promise.all([api(`/api/socials/owner/threads/saves${state.includeRemoved ? '?includeRemoved=1' : ''}`), api('/api/socials/owner/status')]);
+    if (e !== epoch) return; // signed out while loading
     state.saves = savesRes.items;
     state.status = status;
     state.lastRunId = Math.max(state.lastRunId, status.sync.last?.id ?? 0);
     if (status.configured.voy && !state.targets) {
       api('/api/socials/owner/voy/targets')
         .then((t) => {
+          if (e !== epoch) return;
           state.targets = t;
           if (['projects'].includes(state.view)) renderView();
         })
@@ -119,7 +126,9 @@ export function createSaved({ root, mode, onSignedOut }) {
 
   async function patch(save, body, message) {
     try {
+      const e = epoch;
       const updated = await api(`/api/socials/owner/threads/saves/${save.id}`, { method: 'PATCH', body });
+      if (e !== epoch) return null;
       Object.assign(save, updated);
       if (message) announce(message);
       renderAll({ keepDeck: true });
@@ -132,7 +141,7 @@ export function createSaved({ root, mode, onSignedOut }) {
 
   // The owner's sign-in ended (401). Drop every private thing from memory and the screen
   // (workspace, open dialogs, cached saves) before showing the public shelf.
-  function signedOut() {
+  function closePrivateDialogs() {
     for (const id of ['detail-dialog', 'voy-dialog', 'theme-dialog']) {
       const dialog = document.getElementById(id);
       if (!dialog) continue;
@@ -140,6 +149,11 @@ export function createSaved({ root, mode, onSignedOut }) {
       if (dialog.open) dialog.close();
       if (id === 'detail-dialog') replace(document.getElementById('detail-dialog-body'));
     }
+  }
+
+  function signedOut() {
+    epoch++;
+    closePrivateDialogs();
     Object.assign(state, { saves: [], status: null, targets: null, toolbox: null, deck: null, deckSeen: new Set(), selectedId: null, loaded: false });
     for (const key of Object.keys(els)) delete els[key];
     onSignedOut?.();
@@ -422,7 +436,9 @@ export function createSaved({ root, mode, onSignedOut }) {
   async function reEnrich(save) {
     toast('Summarising…', { ms: 2000 });
     try {
+      const e = epoch;
       const r = await api(`/api/socials/owner/threads/saves/${save.id}/enrich`, { method: 'POST', body: {} });
+      if (e !== epoch) return;
       Object.assign(save, r.save);
       announce('Summary updated');
       renderAll({ keepDeck: true });
@@ -436,6 +452,7 @@ export function createSaved({ root, mode, onSignedOut }) {
   }
 
   function select(id) {
+    if (mode() !== 'owner') return;
     state.selectedId = id;
     const save = byId(id);
     if (!save) return;
@@ -470,11 +487,18 @@ export function createSaved({ root, mode, onSignedOut }) {
     const dialog = document.getElementById('voy-dialog');
     const spaceSel = document.getElementById('voy-space');
     const effortSel = document.getElementById('voy-effort');
+    const e = epoch;
     try {
-      if (!state.targets || state.targets.error) state.targets = await api('/api/socials/owner/voy/targets');
+      if (!state.targets || state.targets.error) {
+        const targets = await api('/api/socials/owner/voy/targets');
+        if (!stillOwner(e)) return; // signed out or switched to visitor view meanwhile
+        state.targets = targets;
+      }
     } catch (error) {
+      if (!stillOwner(e)) return;
       return handleError(error, 'Voy didn’t answer');
     }
+    if (!stillOwner(e)) return;
     const spaces = state.targets.spaces ?? [];
     if (!spaces.length) return toast('No Voy Spaces found.');
     const top = save.meta.projectMatches[0]?.spaceId;
@@ -690,8 +714,10 @@ export function createSaved({ root, mode, onSignedOut }) {
 
   function toolboxView() {
     if (!state.toolbox) {
+      const e = epoch;
       api('/api/socials/owner/threads/toolbox')
         .then((r) => {
+          if (e !== epoch) return;
           state.toolbox = r.items;
           renderView();
         })
@@ -811,7 +837,10 @@ export function createSaved({ root, mode, onSignedOut }) {
   let first = true;
   return {
     async show() {
-      if (mode() !== 'owner') return renderPublic();
+      if (mode() !== 'owner') {
+        closePrivateDialogs(); // e.g. "View as visitor" while a Voy request was pending
+        return renderPublic();
+      }
       if (!state.loaded) {
         replace(root, h('p', { class: 'muted', 'aria-busy': 'true' }, 'Loading your saved posts…'));
         try {

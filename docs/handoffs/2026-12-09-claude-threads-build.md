@@ -8,7 +8,7 @@ Agent: claude · Branch `claude/fervent-brown-zqgio8` · [johnapaz/socials#1](ht
 - **Checks**, run in the cloud container. GitHub CI passes `npm run check`, `npm test` and the browser and Lighthouse jobs; the CI run on #1 succeeded.
   - `npm run check`: passed.
   - `npm test`: 38 passed.
-  - `npm run test:browser`: 24 passed. The real extension's Sync flow finishes end to end in about 24 s against a synthetic Threads page.
+  - `npm run test:browser`: 25 passed. The real extension's Sync flow finishes end to end in about 24 s against a synthetic Threads page.
   - `npm run test:lighthouse`: accessibility 100 on all six pages.
 - **Voy `associateLink`** ([#150](https://github.com/johnapaz/voy/pull/150)):
   - Backend tests: 170 of 172 pass. The 2 failures also fail on `main` in a shallow clone.
@@ -19,6 +19,7 @@ Agent: claude · Branch `claude/fervent-brown-zqgio8` · [johnapaz/socials#1](ht
   - Enrichment ids go to D1 in chunks of 90; the test D1 shim now enforces D1's 100-parameter limit.
   - A feed filter change replaces any request in flight, so the list always matches the latest filter.
   - When the owner sign-in expires, the workspace, open dialogs and cached saves are cleared before the public shelf shows.
+  - Owner requests that resolve after sign-out, or after switching to visitor view, are dropped (a session epoch), so no private dialog or data comes back.
   - Search and theme filters apply to the Deck.
   - Enrichment never overwrites an edit John makes while the model request is pending (checked inside the one UPDATE).
   - Week grouping uses the viewer's local Monday in every time zone.
