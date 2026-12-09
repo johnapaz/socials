@@ -469,3 +469,37 @@ test('an edit made after a background reload shows its saved value', async () =>
     await context.close();
   }
 });
+
+test('a note whose save fails stays a draft through a redraw and saves on the next try', async () => {
+  const { page, context } = await open({ owner: true, hash: '#saved' });
+  let opened;
+  try {
+    await page.getByText('Board', { exact: true }).click();
+    await page.locator('.card .open').first().click();
+    const key = await page.locator('.detail-pane textarea').first().getAttribute('data-draft');
+    const id = Number(key.split(':')[0]);
+    opened = { id, before: (await dev.env.DB.prepare('SELECT private_note FROM save_meta WHERE save_id = ?').bind(id).first()).private_note };
+    // The first save attempt hits a server error; later ones go through.
+    let failures = 1;
+    await page.route(/\/socials\/api\/owner\/threads\/saves\/\d+$/, async (route) => {
+      if (route.request().method() === 'PATCH' && failures-- > 0) return route.fulfill({ status: 500, json: { error: 'synthetic_outage', message: 'Synthetic outage' } });
+      return route.fallback();
+    });
+    const field = () => page.locator(`.detail-pane textarea[data-draft="${key}"]`);
+    await field().fill('Written during an outage');
+    await field().press('Tab');
+    await page.getByText(/That change didn’t save/).first().waitFor({ timeout: 5000 });
+    // A redraw (here, a finished sync) keeps the unsaved text.
+    await page.evaluate(() => window.postMessage({ source: 'socials-extension', type: 'sync-done', summary: { found: 0, new: 0 } }, location.origin));
+    await page.getByText(/Sync finished/).first().waitFor();
+    assert.equal(await field().inputValue(), 'Written during an outage');
+    // Leaving the field again retries, and the note is saved.
+    await field().focus();
+    await field().press('Tab');
+    await page.getByText('Private note saved').first().waitFor({ timeout: 5000 });
+    assert.equal((await dev.env.DB.prepare('SELECT private_note FROM save_meta WHERE save_id = ?').bind(id).first()).private_note, 'Written during an outage');
+  } finally {
+    if (opened) await dev.env.DB.prepare('UPDATE save_meta SET private_note = ? WHERE save_id = ?').bind(opened.before, opened.id).run();
+    await context.close();
+  }
+});

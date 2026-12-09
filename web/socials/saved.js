@@ -141,12 +141,13 @@ export function createSaved({ root, mode, onSignedOut }) {
   }
   const spaceName = (id) => state.targets?.spaces?.find((s) => s.id === id)?.name ?? 'Unknown Space';
 
-  async function patch(save, body, message) {
+  async function patch(save, body, message, onSaved) {
     try {
       const e = epoch;
       const updated = await api(`/socials/api/owner/threads/saves/${save.id}`, { method: 'PATCH', body });
       if (e !== epoch) return null;
       mergeSave(save, updated);
+      onSaved?.();
       if (message) announce(message);
       renderAll({ keepDeck: true });
       return updated;
@@ -866,12 +867,21 @@ export function createSaved({ root, mode, onSignedOut }) {
   // Text fields save on change. A redraw (a background summary landing, another field saving) rebuilds
   // them from stored values, so unsaved text, focus and the caret are carried over to the new field.
   // A carried-over draft saves when the field loses focus, since no change event follows a scripted value.
+  // The field counts as saved only once the server accepts it: a failed save stays a draft, survives
+  // redraws, and is retried the next time the field is left.
   function commitDraft(save, key, label, toValue = (v) => v) {
-    return (e) => {
+    return async (e) => {
       const el = e.target;
-      if (el.value === el.defaultValue) return;
-      el.defaultValue = el.value;
-      patch(save, { [key]: toValue(el.value) }, `${label} saved`);
+      const value = el.value;
+      if (value === el.defaultValue || el.dataset.saving === value) return; // change and blur both fire
+      el.dataset.saving = value;
+      try {
+        await patch(save, { [key]: toValue(value) }, `${label} saved`, () => {
+          if (el.value === value) el.defaultValue = value;
+        });
+      } finally {
+        delete el.dataset.saving;
+      }
     };
   }
   function captureDrafts() {
