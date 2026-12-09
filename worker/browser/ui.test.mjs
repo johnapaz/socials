@@ -312,3 +312,28 @@ test('appearance choice persists and maps to color-scheme', async () => {
   assert.equal(await page.evaluate(() => document.querySelector('meta[name="color-scheme"]').content), 'light dark');
   await context.close();
 });
+
+test('a refused single-card summary is shown as a failure, not as "Summary updated"', async () => {
+  const { page, context } = await open({ owner: true, hash: '#saved' });
+  // Pretend summaries are configured, and make the model refuse: the endpoint answers 200 with
+  // enriched: 0, exactly as enrichSaves() reports a refusal.
+  await page.route('**/socials/api/owner/status', async (route) => {
+    const response = await route.fetch();
+    const body = await response.json();
+    await route.fulfill({ response, json: { ...body, configured: { ...body.configured, anthropic: true } } });
+  });
+  await page.route(/\/socials\/api\/owner\/threads\/saves\/\d+\/enrich$/, async (route) => {
+    const id = Number(route.request().url().match(/saves\/(\d+)\/enrich/)[1]);
+    const save = (await (await page.request.get(`${dev.url}/socials/api/owner/threads/saves`)).json()).items.find((s) => s.id === id);
+    await route.fulfill({ json: { enriched: 0, errors: [{ id, error: 'synthetic refusal' }], save } });
+  });
+  await page.reload();
+  await page.getByText('Board', { exact: true }).click();
+  await page.locator('.card .open').first().click();
+  const gist = await page.locator('.detail-pane .gist, .detail-pane h2').first().textContent();
+  await page.locator('.detail-pane').getByRole('button', { name: /^(Re-)?summarise$/ }).click();
+  await page.getByText(/Summary failed: synthetic refusal/).first().waitFor({ timeout: 5000 });
+  assert.equal(await page.getByText('Summary updated').count(), 0);
+  assert.equal(await page.locator('.detail-pane .gist, .detail-pane h2').first().textContent(), gist, 'the previous summary is kept');
+  await context.close();
+});

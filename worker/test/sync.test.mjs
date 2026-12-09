@@ -110,3 +110,27 @@ test('new saves are handed to enrichment after sync', async () => {
   assert.equal(seen.length, 1);
   assert.equal(seen[0].length, 2);
 });
+
+test('a complete harvest that fails partway is never the last full sync', async () => {
+  const app = makeApp();
+  const env = makeEnv();
+  const db = env.DB;
+  // Fail after the saves are inserted, so the run row exists and began as complete.
+  const failing = new Proxy(db, {
+    get(target, prop) {
+      if (prop === 'prepare') return (sql) => (/INSERT OR IGNORE INTO save_meta/.test(sql) ? (() => { throw new Error('synthetic D1 failure'); })() : target.prepare(sql));
+      const value = Reflect.get(target, prop);
+      return typeof value === 'function' ? value.bind(target) : value;
+    },
+  });
+  const r = await sync(app, { ...env, DB: failing }, [item(), item()]);
+  assert.equal(r.status, 500);
+  const status = (await call(app, env, '/socials/api/owner/status', { owner: true })).data.sync;
+  assert.equal(status.last.error, 'synthetic D1 failure');
+  assert.equal(status.last.complete, false, 'a failed run is not complete');
+  assert.equal(status.lastFull, null, 'so sync on load is not suppressed for six hours');
+
+  await sync(app, env, [item()]);
+  const after = (await call(app, env, '/socials/api/owner/status', { owner: true })).data.sync;
+  assert.ok(after.lastFull && after.lastFull.error === null, 'a later good run counts');
+});

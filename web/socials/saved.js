@@ -452,8 +452,11 @@ export function createSaved({ root, mode, onSignedOut }) {
       if (e !== epoch) return;
       Object.assign(save, r.save);
       state.toolbox = null; // the card's tools may have changed
-      announce('Summary updated');
       renderAll({ keepDeck: true });
+      // The endpoint answers 200 with enriched: 0 when the model refused or failed; the card keeps
+      // its previous summary and the failure is shown, never reported as an update.
+      if (!r.enriched) toast(`Summary failed: ${r.errors?.[0]?.error ?? 'no summary was produced'}. The previous summary is kept; it will be retried automatically.`);
+      else announce('Summary updated');
     } catch (error) {
       handleError(error, 'Summary failed');
     }

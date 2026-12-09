@@ -37,19 +37,52 @@ export async function textHash(text) {
   return Array.from(digest.slice(0, 12), (b) => b.toString(16).padStart(2, '0')).join('');
 }
 
+// Prefix filtering (exact): order every shingle set the same way (plain string order). If
+// jaccard(A, B) >= t then |A ∩ B| >= t·max(|A|, |B|), so the first |A| − ceil(t·|A|) + 1 shingles of A
+// and the first |B| − ceil(t·|B|) + 1 of B share at least one shingle. Only saves that share a prefix
+// shingle, and whose sizes are within the ratio t, are compared in full. The result is the same as
+// comparing every pair, at a cost close to linear for real posts.
+function prefixOf(sorted, threshold) {
+  return sorted.slice(0, sorted.length - Math.ceil(threshold * sorted.length) + 1);
+}
+
 // Assigns dup groups. `existing` and `incoming`: [{ code, text, group? }]. Returns Map(code → group) for
 // incoming items that match an earlier save (group = the earliest matching code's group or code).
 export function assignDupGroups(existing, incoming, threshold = DUP_THRESHOLD) {
-  const pool = existing.filter((e) => e.text && words(e.text).length >= 8).map((e) => ({ ...e, sh: shingles(e.text) }));
+  const pool = [];
+  const index = new Map(); // prefix shingle → pool entries
+  const add = (entry) => {
+    entry.order = pool.length;
+    pool.push(entry);
+    for (const s of prefixOf(entry.sorted, threshold)) {
+      let list = index.get(s);
+      if (!list) index.set(s, (list = []));
+      list.push(entry);
+    }
+  };
+  for (const e of existing) {
+    if (!e.text || words(e.text).length < 8) continue;
+    const sh = shingles(e.text);
+    add({ ...e, sh, sorted: [...sh].sort() });
+  }
   const result = new Map();
   for (const item of incoming) {
     if (!item.text || words(item.text).length < 8) continue;
     const sh = shingles(item.text);
+    const sorted = [...sh].sort();
+    const seen = new Set();
     let best = null;
-    for (const candidate of pool) {
-      if (candidate.code === item.code) continue;
-      const score = jaccard(sh, candidate.sh);
-      if (score >= threshold && (!best || score > best.score)) best = { score, candidate };
+    for (const s of prefixOf(sorted, threshold)) {
+      for (const candidate of index.get(s) ?? []) {
+        if (seen.has(candidate)) continue;
+        seen.add(candidate);
+        if (candidate.code === item.code) continue;
+        const [lo, hi] = sh.size < candidate.sh.size ? [sh.size, candidate.sh.size] : [candidate.sh.size, sh.size];
+        if (lo < threshold * hi) continue; // jaccard <= lo / hi
+        const score = jaccard(sh, candidate.sh);
+        // Ties go to the earlier save, as a scan in pool order would.
+        if (score >= threshold && (!best || score > best.score || (score === best.score && candidate.order < best.candidate.order))) best = { score, candidate };
+      }
     }
     if (best) {
       const group = best.candidate.group ?? best.candidate.code;
@@ -57,7 +90,7 @@ export function assignDupGroups(existing, incoming, threshold = DUP_THRESHOLD) {
       if (!best.candidate.group) result.set(best.candidate.code, group);
       best.candidate.group = group;
     }
-    pool.push({ code: item.code, text: item.text, group: result.get(item.code) ?? null, sh });
+    add({ code: item.code, text: item.text, group: result.get(item.code) ?? null, sh, sorted });
   }
   return result;
 }

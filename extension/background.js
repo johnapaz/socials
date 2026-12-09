@@ -9,7 +9,9 @@ const SYNC_PATH = '/socials/api/owner/threads/saves/sync';
 const SAVED_URL = 'https://www.threads.com/saved#sync';
 const FULL_MIN_GAP_MS = 10 * 60_000; // full sync at most once every 10 minutes
 const QUICK_MIN_GAP_MS = 2 * 60_000; // quick (top ~20) sync on Saved page loads, at most every 2 minutes
-const ACTIVE_TIMEOUT_MS = 30 * 60_000;
+// The sync lock is a lease: every progress report from the harvesting tab renews it, so a long but
+// healthy run (up to 800 rounds of 2.5 s or more) keeps it, and a tab that goes silent loses it.
+const ACTIVE_TIMEOUT_MS = 10 * 60_000;
 
 const isSiteOrigin = (origin) => SITES.includes(origin) || /^http:\/\/localhost(:\d+)?$/.test(origin);
 function isSitePage(url) {
@@ -24,7 +26,7 @@ const isThreads = (url) => /^https:\/\/www\.threads\.(com|net)\//.test(url ?? ''
 
 async function getActive() {
   const { active = null } = await chrome.storage.session.get('active');
-  if (active && Date.now() - active.startedAt > ACTIVE_TIMEOUT_MS) {
+  if (active && Date.now() - (active.renewedAt ?? active.startedAt) > ACTIVE_TIMEOUT_MS) {
     await chrome.storage.session.remove('active');
     return null;
   }
@@ -146,7 +148,7 @@ const NOTHING_SCROLLED = new Set(['threads_signed_out', 'no_posts_found']);
 async function onProgress(found, tabId) {
   const active = await getActive();
   if (!active || active.threadsTabId !== tabId) return;
-  await chrome.storage.session.set({ active: { ...active, found } });
+  await chrome.storage.session.set({ active: { ...active, found, renewedAt: Date.now() } });
   await badge(String(Math.min(found, 9999)));
   await relay(active.siteTabId, { type: 'sync-progress', found });
 }
@@ -154,6 +156,9 @@ async function onProgress(found, tabId) {
 async function onHarvest(message, tabId) {
   const active = await getActive();
   const mine = active && active.threadsTabId === tabId;
+  // A full harvest may remove saves, so it is accepted only from the tab that holds the lock. A tab
+  // whose lease expired (or that never had one) uploads nothing; another run may own the lock now.
+  if (message.mode === 'full' && !mine) return { status: 409, summary: { error: 'sync_lock_lost' } };
   const { lastSiteOrigin } = await chrome.storage.local.get('lastSiteOrigin');
   const origin = mine ? active.origin : lastSiteOrigin ?? SITES[0];
   const siteTabId = mine && active.siteTabId != null ? active.siteTabId : (await siteTabFor(origin))?.id ?? null;

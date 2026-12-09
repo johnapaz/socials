@@ -98,7 +98,8 @@ export async function applySync(db, payload, { now, source = 'extension' }) {
     if (textChanged.length) {
       const pool = existingRows.filter((r) => r.private_text).map((r) => ({ code: r.post_code, text: r.private_text, group: r.dup_group }));
       const incoming = textChanged.map((i) => ({ code: i.code, text: i.text }));
-      const groups = assignDupGroups(pool.filter((p) => !incoming.some((i) => i.code === p.code)), incoming);
+      const incomingCodes = new Set(incoming.map((i) => i.code));
+      const groups = assignDupGroups(pool.filter((p) => !incomingCodes.has(p.code)), incoming);
       await batched(db, [...groups].map(([code, group]) => db.prepare('UPDATE saves SET dup_group = ? WHERE post_code = ?').bind(group, code)));
     }
 
@@ -124,7 +125,8 @@ export async function applySync(db, payload, { now, source = 'extension' }) {
       .run();
     return summary;
   } catch (error) {
-    await db.prepare('UPDATE sync_runs SET finished_at = ?, error = ? WHERE id = ?').bind(now(), String(error?.message ?? error).slice(0, 500), runId).run();
+    // A run that failed partway is never complete, whatever it started as.
+    await db.prepare('UPDATE sync_runs SET finished_at = ?, error = ?, complete = 0 WHERE id = ?').bind(now(), String(error?.message ?? error).slice(0, 500), runId).run();
     throw error;
   }
 }
@@ -149,7 +151,7 @@ export function runView(row) {
 
 export async function syncStatus(db) {
   const last = runView(await db.prepare('SELECT * FROM sync_runs WHERE finished_at IS NOT NULL ORDER BY id DESC LIMIT 1').first());
-  const lastFull = runView(await db.prepare("SELECT * FROM sync_runs WHERE mode = 'full' AND complete = 1 ORDER BY id DESC LIMIT 1").first());
+  const lastFull = runView(await db.prepare("SELECT * FROM sync_runs WHERE mode = 'full' AND complete = 1 AND finished_at IS NOT NULL AND error IS NULL ORDER BY id DESC LIMIT 1").first());
   const counts = await db
     .prepare('SELECT SUM(CASE WHEN removed_at IS NULL THEN 1 ELSE 0 END) AS active, SUM(CASE WHEN removed_at IS NULL THEN 0 ELSE 1 END) AS removed FROM saves')
     .first();

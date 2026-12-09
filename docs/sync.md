@@ -23,7 +23,7 @@ Every visit to `threads.com/saved` also runs a **quick sync** of the top ~20 pos
 | Full sync at most once every 10 minutes, counted from when a full harvest is allowed to scroll (so a run that is closed, ends incomplete or fails to upload still counts; a page that shows no posts at all does not). The button explains when it can run again. | `background.js` `FULL_MIN_GAP_MS` |
 | Quick sync at most every 2 minutes | `background.js` `QUICK_MIN_GAP_MS` |
 | At least 2.5 s per scroll step; stop after 8 empty steps at the bottom; hard caps of 800 steps and 3,000 posts; leaving Saved cancels | `harvest.js` |
-| Only one sync at a time; the lock expires after 30 min. Closing the Threads tab cancels it. | `background.js` |
+| Only one sync at a time. The lock is a lease that every progress report renews, so a long healthy run keeps it; it lapses after 10 min with no progress. A tab that has lost the lock cannot upload a full harvest. Closing the Threads tab cancels it. | `background.js` |
 | Removals only on a complete full run, and never when it found fewer than half the active saves | `worker/src/sync.mjs` `REMOVAL_GUARD` |
 | The harvester never clicks, types or posts on Threads | `harvest.js` |
 
