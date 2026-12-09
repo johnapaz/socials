@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { currentToken, maybeRefreshToken, refreshFeed, weekStart } from '../src/feed.mjs';
+import { currentToken, feedStats, maybeRefreshToken, refreshFeed, weekStart } from '../src/feed.mjs';
 import { call, makeApp, makeEnv } from './helpers.mjs';
 
 function fakeGraph({ posts = [], replies = [], refreshTo = 'token-2' } = {}) {
@@ -21,6 +21,27 @@ function fakeGraph({ posts = [], replies = [], refreshTo = 'token-2' } = {}) {
 }
 
 const post = (id, ts, extra = {}) => ({ id, permalink: `https://www.threads.com/@john/post/P${id}xxxx`, text: `post ${id}`, timestamp: ts, media_type: 'TEXT_POST', ...extra });
+
+test('week boundaries resolve the offset at that Monday, across daylight-saving changes', () => {
+  // US DST starts Sunday 2026-03-08; the Monday before is still EST (UTC-5).
+  assert.equal(weekStart(Date.parse('2026-03-08T16:00:00Z')), '2026-03-02T05:00:00.000Z');
+  assert.equal(weekStart(Date.parse('2026-03-10T12:00:00Z')), '2026-03-09T04:00:00.000Z'); // EDT
+  // DST ends Sunday 2026-11-01; that week's Monday was EDT (UTC-4), the next one EST.
+  assert.equal(weekStart(Date.parse('2026-11-01T12:00:00Z')), '2026-10-26T04:00:00.000Z');
+  assert.equal(weekStart(Date.parse('2026-11-03T12:00:00Z')), '2026-11-02T05:00:00.000Z');
+  // Calendar weeks back, not fixed 7-day spans.
+  const wed = Date.parse('2026-03-18T15:00:00Z');
+  assert.deepEqual([3, 2, 1, 0, -1].map((i) => weekStart(wed, 'America/New_York', i)), [
+    '2026-02-23T05:00:00.000Z',
+    '2026-03-02T05:00:00.000Z',
+    '2026-03-09T04:00:00.000Z',
+    '2026-03-16T04:00:00.000Z',
+    '2026-03-23T04:00:00.000Z',
+  ]);
+  // Zones east of UTC and with half-hour offsets.
+  assert.equal(weekStart(Date.parse('2026-12-09T12:00:00Z'), 'Asia/Kolkata'), '2026-12-06T18:30:00.000Z');
+  assert.equal(weekStart(Date.parse('2026-04-08T12:00:00Z'), 'Australia/Sydney'), '2026-04-05T14:00:00.000Z'); // AEDT→AEST on Sun 5 Apr
+});
 
 test('weekStart is Monday midnight in New York', () => {
   assert.equal(weekStart(Date.parse('2026-12-09T15:00:00Z')), '2026-12-07T05:00:00.000Z'); // Wed → Mon (EST)
@@ -67,4 +88,19 @@ test('the token is refreshed weekly and a new secret replaces the stored token',
 test('no token means no feed calls', async () => {
   const env = makeEnv();
   assert.deepEqual(await refreshFeed(env, { fetchImpl: () => assert.fail('no fetch') }), { ok: false, reason: 'THREADS_TOKEN not set' });
+});
+
+test('feedStats counts posts in local calendar weeks across a DST change', async () => {
+  const env = makeEnv();
+  const insert = (id, at) => env.DB.prepare("INSERT INTO posts (id, permalink, shortcode, text, media_type, kind, is_quote, posted_at, fetched_at) VALUES (?, ?, ?, 'synthetic', 'TEXT_POST', 'post', 0, ?, ?)").bind(id, `https://www.threads.com/@x/post/${id}`, id, at, at).run();
+  await insert('p1', '2026-03-08T23:30:00Z'); // Sunday 19:30 EDT: the week of 2 March
+  await insert('p2', '2026-03-09T04:30:00Z'); // Monday 00:30 EDT: the week of 9 March
+  const stats = await feedStats(env.DB, { now: () => Date.parse('2026-03-11T15:00:00Z') });
+  assert.deepEqual(stats.weeks.map((w) => [w.weekStart, w.posts]), [
+    ['2026-02-16T05:00:00.000Z', 0],
+    ['2026-02-23T05:00:00.000Z', 0],
+    ['2026-03-02T05:00:00.000Z', 1],
+    ['2026-03-09T04:00:00.000Z', 1],
+  ]);
+  assert.equal(stats.thisWeek, 1);
 });

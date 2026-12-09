@@ -151,27 +151,45 @@ export async function listFeed(db, { type = 'all', q = '', sort = 'newest', limi
   };
 }
 
-// Monday 00:00 in John's time zone, as a UTC instant.
-export function weekStart(nowMs, timeZone = TIME_ZONE) {
-  const parts = Object.fromEntries(
+function zonedParts(ms, timeZone) {
+  return Object.fromEntries(
     new Intl.DateTimeFormat('en-US', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit', weekday: 'short', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' })
-      .formatToParts(new Date(nowMs))
+      .formatToParts(new Date(ms))
       .map((p) => [p.type, p.value]),
   );
-  const dow = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].indexOf(parts.weekday);
-  const localMidnightAsUtc = Date.UTC(+parts.year, +parts.month - 1, +parts.day - dow);
-  // Offset of the zone at that moment: compare the wall clock with UTC.
-  const wall = Date.UTC(+parts.year, +parts.month - 1, +parts.day, +parts.hour, +parts.minute, +parts.second);
-  const offset = wall - Math.floor(nowMs / 1000) * 1000;
-  return new Date(localMidnightAsUtc - offset).toISOString();
+}
+
+// The zone's UTC offset (ms, wall clock minus UTC) at a given instant.
+function offsetAt(ms, timeZone) {
+  const p = zonedParts(ms, timeZone);
+  return Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute, +p.second) - Math.floor(ms / 1000) * 1000;
+}
+
+// 00:00 on a local calendar date (month 0-based; day may overflow, as in Date.UTC), as a UTC instant.
+// The offset is resolved at that midnight itself, so a daylight-saving change later in the week
+// (or earlier, on the day of "now") cannot shift it.
+function zonedMidnight(year, month, day, timeZone) {
+  const asUtc = Date.UTC(year, month, day);
+  let instant = asUtc - offsetAt(asUtc, timeZone);
+  const corrected = asUtc - offsetAt(instant, timeZone);
+  if (corrected !== instant) instant = corrected;
+  return instant;
+}
+
+// Local Monday 00:00 of the week containing nowMs, `weeksBack` calendar weeks earlier, as an ISO instant.
+export function weekStart(nowMs, timeZone = TIME_ZONE, weeksBack = 0) {
+  const p = zonedParts(nowMs, timeZone);
+  const dow = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].indexOf(p.weekday);
+  return new Date(zonedMidnight(+p.year, +p.month - 1, +p.day - dow - 7 * weeksBack, timeZone)).toISOString();
 }
 
 export async function feedStats(db, { now = () => Date.now() } = {}) {
-  const start = weekStart(now());
+  const nowMs = now();
   const weeks = [];
+  // Calendar weeks in John's zone, not fixed 7-day spans, so a DST change can't shift a boundary.
   for (let i = 3; i >= 0; i--) {
-    const from = new Date(Date.parse(start) - i * 7 * 86_400_000).toISOString();
-    const to = new Date(Date.parse(from) + 7 * 86_400_000).toISOString();
+    const from = weekStart(nowMs, TIME_ZONE, i);
+    const to = weekStart(nowMs, TIME_ZONE, i - 1); // the next local Monday (i - 1 = -1: next week)
     const row = await db.prepare("SELECT COUNT(*) AS n FROM posts WHERE kind = 'post' AND posted_at >= ? AND posted_at < ?").bind(from, to).first();
     weeks.push({ weekStart: from, posts: row?.n ?? 0 });
   }
