@@ -875,9 +875,11 @@ export function createSaved({ root, mode, onSignedOut }) {
     return (e) => {
       const el = e.target;
       const value = el.value;
-      if (value === el.defaultValue || el.dataset.saving === value) return; // change and blur both fire
-      el.dataset.saving = value;
       const queueKey = `${save.id}:${key}`;
+      if (el.dataset.saving === value) return; // change and blur both fire
+      // Back to the stored value: nothing to do, unless a pending save is about to store something else.
+      if (value === el.defaultValue && !fieldSaves.has(queueKey)) return;
+      el.dataset.saving = value;
       const run = (fieldSaves.get(queueKey) ?? Promise.resolve())
         .then(() =>
           patch(save, { [key]: toValue(value) }, `${label} saved`, () => {

@@ -539,3 +539,34 @@ test('two quick saves of one note land in order, so the newer text wins', async 
     await context.close();
   }
 });
+
+test('changing a note back while its save is pending stores the reverted text', async () => {
+  const { page, context } = await open({ owner: true, hash: '#saved' });
+  let opened;
+  try {
+    await page.getByText('Board', { exact: true }).click();
+    await page.locator('.card .open').first().click();
+    const key = await page.locator('.detail-pane textarea').first().getAttribute('data-draft');
+    const id = Number(key.split(':')[0]);
+    opened = { id, before: (await dev.env.DB.prepare('SELECT private_note FROM save_meta WHERE save_id = ?').bind(id).first()).private_note };
+    const field = () => page.locator(`.detail-pane textarea[data-draft="${key}"]`);
+    const original = await field().inputValue();
+    let n = 0;
+    await page.route(/\/socials\/api\/owner\/threads\/saves\/\d+$/, async (route) => {
+      if (route.request().method() === 'PATCH' && n++ === 0) await new Promise((r) => setTimeout(r, 1500));
+      return route.fallback();
+    });
+    await field().fill('Intermediate text');
+    await field().press('Tab');
+    await field().focus();
+    await field().fill(original);
+    await field().press('Tab');
+    await page.waitForTimeout(3500); // past the slow first save and the queued one
+    assert.equal(n, 2, 'the change back was saved too');
+    assert.equal((await dev.env.DB.prepare('SELECT private_note FROM save_meta WHERE save_id = ?').bind(id).first()).private_note ?? '', original);
+    assert.equal(await field().inputValue(), original);
+  } finally {
+    if (opened) await dev.env.DB.prepare('UPDATE save_meta SET private_note = ? WHERE save_id = ?').bind(opened.before, opened.id).run();
+    await context.close();
+  }
+});
