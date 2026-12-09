@@ -1,4 +1,4 @@
-// Socials Worker: /threads front end, /api/socials/public/* (open), /api/socials/owner/* (Access + JWT).
+// Socials Worker: /socials front end, /socials/api/public/* (open), /socials/api/owner/* (Access + JWT).
 import { withSecurityHeaders } from './security.mjs';
 import { createAuth } from './auth.mjs';
 import { PENDING, enrichSaves } from './enrich.mjs';
@@ -149,28 +149,28 @@ export function createHandler(deps = {}) {
     const url = new URL(request.url);
     const path = url.pathname;
     try {
-      if (path === '/api/socials/health') {
+      if (path === '/socials/api/health') {
         const ok = await env.DB.prepare('SELECT 1 AS ok').first().then(() => true, () => false);
         return json({ ok, version: env.VERSION ?? 'dev', environment: env.ENVIRONMENT ?? 'unknown' }, { status: ok ? 200 : 503 });
       }
-      if (path === '/api/socials/me') {
+      if (path === '/socials/api/me') {
         const auth = createAuth(env, { fetchImpl: d.fetchImpl });
-        return json({ owner: await auth.isOwner(request), signInUrl: '/threads/signin', environment: env.ENVIRONMENT ?? 'unknown' });
+        return json({ owner: await auth.isOwner(request), signInUrl: '/socials/signin', environment: env.ENVIRONMENT ?? 'unknown' });
       }
-      if (path.startsWith('/api/socials/owner/')) {
+      if (path.startsWith('/socials/api/owner/')) {
         await createAuth(env, { fetchImpl: d.fetchImpl }).requireOwner(request);
-        return await ownerRoute(request, env, ctx, path.slice('/api/socials/owner'.length), d);
+        return await ownerRoute(request, env, ctx, path.slice('/socials/api/owner'.length), d);
       }
-      if (path.startsWith('/api/socials/public/')) return await publicRoute(request, env, path.slice('/api/socials/public'.length), d);
-      if (path.startsWith('/api/')) throw new HttpError(404, 'not_found');
+      if (path.startsWith('/socials/api/public/')) return await publicRoute(request, env, path.slice('/socials/api/public'.length), d);
+      if (path.startsWith('/socials/api/')) throw new HttpError(404, 'not_found');
 
-      // Access protects /threads/signin; reaching the Worker means sign-in succeeded.
-      if (path === '/threads/signin') return Response.redirect(new URL('/threads/?signedin=1', url), 302);
-      if (path === '/' || path === '/threads') return Response.redirect(new URL('/threads/', url), 302);
+      // Access protects /socials/signin; reaching the Worker means sign-in succeeded.
+      if (path === '/socials/signin') return Response.redirect(new URL('/socials/?signedin=1', url), 302);
+      if (path === '/' || path === '/socials') return Response.redirect(new URL('/socials/', url), 302);
       if (!env.ASSETS) throw new HttpError(404, 'not_found');
       let response = await env.ASSETS.fetch(request);
-      if (response.status === 404 && path.startsWith('/threads/') && !/\.[a-z0-9]+$/i.test(path)) {
-        response = await env.ASSETS.fetch(new Request(new URL('/threads/', url), request));
+      if (response.status === 404 && path.startsWith('/socials/') && !/\.[a-z0-9]+$/i.test(path)) {
+        response = await env.ASSETS.fetch(new Request(new URL('/socials/', url), request));
       }
       return withSecurityHeaders(response);
     } catch (error) {

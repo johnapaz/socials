@@ -3,14 +3,23 @@
 // All state lives in chrome.storage (the worker can stop at any moment). No Threads credentials
 // are read or stored: the harvest runs inside John's own signed-in tab.
 
-const SITES = ['https://socials.johnapaz.com', 'https://socials-staging.johnapaz.workers.dev'];
-const SYNC_PATH = '/api/socials/owner/threads/saves/sync';
+const SITES = ['https://johnapaz.com', 'https://socials-staging.johnapaz.workers.dev'];
+const SITE_PATH = '/socials/'; // johnapaz.com is shared with the GitHub Pages site: only this path is Socials
+const SYNC_PATH = '/socials/api/owner/threads/saves/sync';
 const SAVED_URL = 'https://www.threads.com/saved#sync';
 const FULL_MIN_GAP_MS = 10 * 60_000; // full sync at most once every 10 minutes
 const QUICK_MIN_GAP_MS = 2 * 60_000; // quick (top ~20) sync on Saved page loads, at most every 2 minutes
 const ACTIVE_TIMEOUT_MS = 30 * 60_000;
 
-const isSite = (origin) => SITES.includes(origin) || /^http:\/\/localhost(:\d+)?$/.test(origin);
+const isSiteOrigin = (origin) => SITES.includes(origin) || /^http:\/\/localhost(:\d+)?$/.test(origin);
+function isSitePage(url) {
+  try {
+    const u = new URL(url);
+    return isSiteOrigin(u.origin) && u.pathname.startsWith(SITE_PATH);
+  } catch {
+    return false;
+  }
+}
 const isThreads = (url) => /^https:\/\/www\.threads\.(com|net)\//.test(url ?? '');
 
 async function getActive() {
@@ -38,7 +47,7 @@ async function relay(tabId, data) {
 
 async function siteTabFor(origin) {
   if (!origin) return null;
-  const tabs = await chrome.tabs.query({ url: `${origin}/*` });
+  const tabs = await chrome.tabs.query({ url: `${origin}${SITE_PATH}*` });
   return tabs.find((t) => t.active) ?? tabs[0] ?? null;
 }
 
@@ -73,7 +82,7 @@ function errorMessage(result, origin) {
   if (result.status === 401 || result.status === 403) {
     return result.data?.error === 'origin_not_allowed'
       ? 'The site refused this extension. Its ID must be listed in EXTENSION_IDS.'
-      : `Sign in at ${origin}/threads/ first, then sync again.`;
+      : `Sign in at ${origin}/socials/ first, then sync again.`;
   }
   if (result.status === 0) return 'Could not reach the site. Check your connection and try again.';
   return `The site could not save the sync (${result.data?.error ?? result.status}).`;
@@ -196,8 +205,9 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   (async () => {
     const tab = sender.tab;
     if (message?.type === 'sync-request') {
-      const origin = sender.origin ?? (tab?.url ? new URL(tab.url).origin : '');
-      if (!isSite(origin)) return { error: 'Sync requests are only accepted from the Socials site.' };
+      const pageUrl = sender.url ?? tab?.url ?? '';
+      if (!isSitePage(pageUrl)) return { error: 'Sync requests are only accepted from the Socials site.' };
+      const origin = new URL(pageUrl).origin;
       return startFullSync(tab?.id ?? null, origin, message.trigger);
     }
     if (!isThreads(tab?.url)) return { error: 'unexpected sender' };

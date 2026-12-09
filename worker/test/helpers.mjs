@@ -68,5 +68,5 @@ export function item(overrides = {}) {
 }
 
 export async function sync(app, env, items, { mode = 'full', complete = true, trigger = 'button' } = {}) {
-  return call(app, env, '/api/socials/owner/threads/saves/sync', { method: 'POST', owner: true, body: { mode, complete, trigger, items } });
+  return call(app, env, '/socials/api/owner/threads/saves/sync', { method: 'POST', owner: true, body: { mode, complete, trigger, items } });
 }

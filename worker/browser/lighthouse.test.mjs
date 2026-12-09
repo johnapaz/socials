@@ -18,9 +18,9 @@ after(async () => {
 });
 
 const PAGES = [
-  ['public feed', '/threads/', false],
-  ['public shelf', '/threads/#saved', false],
-  ['owner workspace', '/threads/#saved', true],
+  ['public feed', '/socials/', false],
+  ['public shelf', '/socials/#saved', false],
+  ['owner workspace', '/socials/#saved', true],
 ];
 
 for (const formFactor of ['mobile', 'desktop']) {

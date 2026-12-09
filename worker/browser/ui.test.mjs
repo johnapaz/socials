@@ -1,4 +1,4 @@
-// The /threads front end in a real browser against the local dev server (synthetic data, fake Voy
+// The /socials front end in a real browser against the local dev server (synthetic data, fake Voy
 // and enrichment): Fold 6 widths, light and dark, privacy of the public views, two-tap Voy push,
 // board moves by pointer and by keyboard, and axe accessibility checks.
 import assert from 'node:assert/strict';
@@ -40,7 +40,7 @@ async function open({ size = WIDTHS.open, owner = false, scheme = 'light', hash 
   page.on('response', async (r) => {
     if (r.url().startsWith(dev.url)) bodies.push(await r.text().catch(() => ''));
   });
-  await page.goto(`${dev.url}/threads/${hash}`);
+  await page.goto(`${dev.url}/socials/${hash}`);
   await page.waitForLoadState('networkidle');
   return { page, context, errors, bodies };
 }
@@ -95,7 +95,7 @@ for (const [name, size] of Object.entries(WIDTHS)) {
 test('changing a feed filter while a request is in flight shows the latest filter', async () => {
   const { page, context, errors } = await open();
   // Make the "Posts" request slow so the "Replies" request is sent while it is still pending.
-  await page.route('**/api/socials/public/threads/feed?*', async (route) => {
+  await page.route('**/socials/api/public/threads/feed?*', async (route) => {
     if (new URL(route.request().url()).searchParams.get('type') === 'posts') await new Promise((r) => setTimeout(r, 1500));
     await route.continue().catch(() => {}); // an aborted request has nothing to continue
   });
@@ -132,7 +132,7 @@ test('when the sign-in expires, private content leaves the screen and memory', a
   assert.equal(await dialog.evaluate((d) => d.open), true);
   assert.ok((await page.content()).includes(SENTINEL), 'the owner sees private fields before');
   // Every owner request now fails as an expired Access session would.
-  await page.route('**/api/socials/owner/**', (route) => route.fulfill({ status: 401, contentType: 'application/json', body: '{"error":"unauthenticated"}' }));
+  await page.route('**/socials/api/owner/**', (route) => route.fulfill({ status: 401, contentType: 'application/json', body: '{"error":"unauthenticated"}' }));
   await dialog.getByRole('button', { name: 'Learned' }).click();
   await page.getByText('Your sign-in expired').waitFor();
   await page.locator('#saved-root .shelf').waitFor();
@@ -147,7 +147,7 @@ test('when the sign-in expires, private content leaves the screen and memory', a
 test('switching to visitor view while Voy is answering never opens the private Voy dialog', async () => {
   const { page, context } = await open({ owner: true, hash: '#saved' });
   // Voy targets are slow, so "Make task" is still waiting when the owner switches views.
-  await page.route('**/api/socials/owner/voy/targets', async (route) => {
+  await page.route('**/socials/api/owner/voy/targets', async (route) => {
     await new Promise((r) => setTimeout(r, 1500));
     await route.continue().catch(() => {});
   });
@@ -169,7 +169,7 @@ test('switching to visitor view while Voy is answering never opens the private V
 test('a slow shelf response never replaces the workspace after switching back to owner view', async () => {
   const { page, context } = await open({ owner: true, hash: '#saved' });
   await page.locator('.syncbar').waitFor();
-  await page.route('**/api/socials/public/threads/shelf', async (route) => {
+  await page.route('**/socials/api/public/threads/shelf', async (route) => {
     await new Promise((r) => setTimeout(r, 1500));
     await route.continue().catch(() => {});
   });
@@ -232,7 +232,7 @@ test('acting on a card found by search leaves the cards it skipped over in the d
   const first = (await page.locator('.deck .gist').textContent()).trim();
   // Pick a deck card other than the first whose gist no other save shares, so search finds only it.
   const target = await page.evaluate(async (first) => {
-    const { items } = await (await fetch('/api/socials/owner/threads/saves')).json();
+    const { items } = await (await fetch('/socials/api/owner/threads/saves')).json();
     const gists = items.map((s) => s.meta.gist);
     return items.find((s) => !s.removedAt && ['inbox', 'to-try'].includes(s.meta.status) && !s.meta.snoozeUntil && s.meta.gist && s.meta.gist !== first && gists.filter((g) => g === s.meta.gist).length === 1)?.meta.gist;
   }, first);

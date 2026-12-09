@@ -1,6 +1,6 @@
 // Local dev server: the real Worker handler on Node, with a node:sqlite D1, local-dev owner auth,
 // static assets from ../web, and (unless real keys are set) fake Voy and enrichment.
-//   npm run dev              -> http://localhost:8787/threads/  (seeded synthetic data, in memory)
+//   npm run dev              -> http://localhost:8787/socials/  (seeded synthetic data, in memory)
 //   DEV_DB=.dev/socials.sqlite DEV_SEED=0 npm run dev   -> persistent, empty
 import { createServer } from 'node:http';
 import { readFile, mkdir } from 'node:fs/promises';
@@ -63,9 +63,9 @@ export async function startDevServer({ port = 8787, dbPath = ':memory:', doSeed 
   const server = createServer(async (req, res) => {
     const url = new URL(req.url, `http://localhost:${server.address().port}`);
     // Dev-only stand-ins for the Cloudflare Access login and logout.
-    if (url.pathname === '/threads/signin' || url.pathname === '/threads/signout') {
+    if (url.pathname === '/socials/signin' || url.pathname === '/socials/signout') {
       const signIn = url.pathname.endsWith('signin');
-      res.writeHead(302, { location: signIn ? '/threads/?signedin=1#saved' : '/threads/', 'set-cookie': `socials_dev_owner=${signIn ? 1 : 0}; Path=/; SameSite=Lax${signIn ? '' : '; Max-Age=0'}` });
+      res.writeHead(302, { location: signIn ? '/socials/?signedin=1#saved' : '/socials/', 'set-cookie': `socials_dev_owner=${signIn ? 1 : 0}; Path=/; SameSite=Lax${signIn ? '' : '; Max-Age=0'}` });
       return res.end();
     }
     const chunks = [];
@@ -94,5 +94,5 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     dbPath: process.env.DEV_DB ?? ':memory:',
     doSeed: process.env.DEV_SEED !== '0',
   });
-  console.log(`socials dev server: ${url}/threads/  (sign in: ${url}/threads/signin)`);
+  console.log(`socials dev server: ${url}/socials/  (sign in: ${url}/socials/signin)`);
 }

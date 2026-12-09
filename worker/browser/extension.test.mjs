@@ -55,8 +55,15 @@ test('Sync button runs a full sync through the extension and closes the Threads 
   const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent('serviceworker'));
   assert.equal(new URL(worker.url()).host, 'hmjkjjhnbjdolgjolkcokkclblebihno', 'manifest key pins the extension ID');
 
+  // johnapaz.com also hosts the GitHub Pages site, so the bridge runs only under /socials/.
+  const elsewhere = await context.newPage();
+  await elsewhere.goto(`${dev.url}/socials-not/`);
+  await elsewhere.waitForTimeout(500);
+  assert.equal(await elsewhere.evaluate(() => document.documentElement.dataset.socialsExtension ?? null), null, 'no bridge outside /socials/');
+  await elsewhere.close();
+
   const site = await context.newPage();
-  await site.goto(`${dev.url}/threads/#saved`);
+  await site.goto(`${dev.url}/socials/#saved`);
   await site.waitForFunction(() => document.documentElement.dataset.socialsExtension);
   await site.getByRole('button', { name: 'Sync', exact: true }).click();
 
@@ -67,7 +74,7 @@ test('Sync button runs a full sync through the extension and closes the Threads 
   const elapsed = Date.now() - started;
 
   await site.getByText(/Sync finished: 12 found, 12 new, 16 no longer saved/).waitFor({ timeout: 10_000 });
-  const runs = (await (await site.request.get(`${dev.url}/api/socials/owner/threads/sync-runs`)).json()).items;
+  const runs = (await (await site.request.get(`${dev.url}/socials/api/owner/threads/sync-runs`)).json()).items;
   assert.equal(runs[0].mode, 'full');
   assert.equal(runs[0].trigger, 'button');
   assert.equal(runs[0].found, 12);

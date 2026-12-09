@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { execFileSync } from 'node:child_process';
 
-const DOM = new URL('../../web/threads/dom.js', import.meta.url).href;
+const DOM = new URL('../../web/socials/dom.js', import.meta.url).href;
 
 function weekKeyIn(tz, iso) {
   const script = `import(${JSON.stringify(DOM)}).then((m) => process.stdout.write(m.weekKey(${JSON.stringify(iso)})))`;

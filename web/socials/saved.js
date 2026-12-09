@@ -78,7 +78,7 @@ export function createSaved({ root, mode, onSignedOut }) {
     const current = () => mine === view && mode() !== 'owner';
     replace(root, h('p', { class: 'muted', 'aria-busy': 'true' }, 'Loading the shelf…'));
     try {
-      const { items } = await api('/api/socials/public/threads/shelf');
+      const { items } = await api('/socials/api/public/threads/shelf');
       if (!current()) return;
       if (!items.length) {
         replace(root, h('div', { class: 'empty' }, h('h2', {}, 'Nothing on the shelf yet'), h('p', {}, 'John shares a few saved posts here when they’re worth passing on.')));
@@ -111,14 +111,14 @@ export function createSaved({ root, mode, onSignedOut }) {
   // ---------- Data ----------
   async function loadOwner() {
     const e = epoch;
-    const [savesRes, status] = await Promise.all([api(`/api/socials/owner/threads/saves${state.includeRemoved ? '?includeRemoved=1' : ''}`), api('/api/socials/owner/status')]);
+    const [savesRes, status] = await Promise.all([api(`/socials/api/owner/threads/saves${state.includeRemoved ? '?includeRemoved=1' : ''}`), api('/socials/api/owner/status')]);
     if (e !== epoch) return; // signed out while loading
     state.saves = savesRes.items;
     state.toolbox = null; // derived from the saves; rebuilt the next time Toolbox is shown
     state.status = status;
     state.lastRunId = Math.max(state.lastRunId, status.sync.last?.id ?? 0);
     if (status.configured.voy && !state.targets) {
-      api('/api/socials/owner/voy/targets')
+      api('/socials/api/owner/voy/targets')
         .then((t) => {
           if (e !== epoch) return;
           state.targets = t;
@@ -135,7 +135,7 @@ export function createSaved({ root, mode, onSignedOut }) {
   async function patch(save, body, message) {
     try {
       const e = epoch;
-      const updated = await api(`/api/socials/owner/threads/saves/${save.id}`, { method: 'PATCH', body });
+      const updated = await api(`/socials/api/owner/threads/saves/${save.id}`, { method: 'PATCH', body });
       if (e !== epoch) return null;
       Object.assign(save, updated);
       if (message) announce(message);
@@ -250,7 +250,7 @@ export function createSaved({ root, mode, onSignedOut }) {
       await new Promise((r) => setTimeout(r, 5000));
       if (!state.syncing) return;
       try {
-        const { items } = await api('/api/socials/owner/threads/sync-runs');
+        const { items } = await api('/socials/api/owner/threads/sync-runs');
         const done = items.find((r) => r.id > state.lastRunId && r.finishedAt && r.mode === 'full');
         if (done) return finishSync({ found: done.found, new: done.new, removed: done.removed, note: done.error });
       } catch {
@@ -302,7 +302,7 @@ export function createSaved({ root, mode, onSignedOut }) {
     renderSyncbar();
     try {
       for (let round = 0; round < 20; round++) {
-        const r = await api('/api/socials/owner/threads/enrich', { method: 'POST', body: {} });
+        const r = await api('/socials/api/owner/threads/enrich', { method: 'POST', body: {} });
         state.enriching = `${r.remaining} left`;
         renderSyncbar();
         if (r.retryingLater) state.retryingLater = r.retryingLater;
@@ -448,7 +448,7 @@ export function createSaved({ root, mode, onSignedOut }) {
     toast('Summarising…', { ms: 2000 });
     try {
       const e = epoch;
-      const r = await api(`/api/socials/owner/threads/saves/${save.id}/enrich`, { method: 'POST', body: {} });
+      const r = await api(`/socials/api/owner/threads/saves/${save.id}/enrich`, { method: 'POST', body: {} });
       if (e !== epoch) return;
       Object.assign(save, r.save);
       state.toolbox = null; // the card's tools may have changed
@@ -502,7 +502,7 @@ export function createSaved({ root, mode, onSignedOut }) {
     const e = epoch;
     try {
       if (!state.targets || state.targets.error) {
-        const targets = await api('/api/socials/owner/voy/targets');
+        const targets = await api('/socials/api/owner/voy/targets');
         if (!stillOwner(e)) return; // signed out or switched to visitor view meanwhile
         state.targets = targets;
       }
@@ -534,7 +534,7 @@ export function createSaved({ root, mode, onSignedOut }) {
       if (choice !== 'confirm') return;
       toast('Sending to Voy…', { ms: 2500 });
       try {
-        const r = await api(`/api/socials/owner/threads/saves/${save.id}/voy`, { method: 'POST', body: { kind, spaceId: spaceSel.value, effortId: effortSel.value || null } });
+        const r = await api(`/socials/api/owner/threads/saves/${save.id}/voy`, { method: 'POST', body: { kind, spaceId: spaceSel.value, effortId: effortSel.value || null } });
         Object.assign(save, r.save);
         const msg = r.already ? 'Already in Voy.' : kind === 'voy_task' ? 'Task created in Voy.' : 'Added to Voy.';
         toast(r.note ? `${msg} ${r.note}` : msg);
@@ -697,7 +697,7 @@ export function createSaved({ root, mode, onSignedOut }) {
       dialog.returnValue = '';
       if (choice !== 'confirm' || !input.value.trim() || input.value.trim() === theme) return;
       try {
-        await api('/api/socials/owner/threads/themes/rename', { method: 'POST', body: { from: theme, to: input.value } });
+        await api('/socials/api/owner/threads/themes/rename', { method: 'POST', body: { from: theme, to: input.value } });
         if (state.theme === theme) state.theme = input.value.trim().toLowerCase();
         await loadOwner();
         renderAll({ keepDeck: true });
@@ -727,7 +727,7 @@ export function createSaved({ root, mode, onSignedOut }) {
   function toolboxView() {
     if (!state.toolbox) {
       const e = epoch;
-      api('/api/socials/owner/threads/toolbox')
+      api('/socials/api/owner/threads/toolbox')
         .then((r) => {
           if (e !== epoch) return;
           state.toolbox = r.items;

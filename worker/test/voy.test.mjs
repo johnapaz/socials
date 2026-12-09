@@ -12,9 +12,9 @@ async function setup(voyOptions) {
   const env = makeEnv({ VOY_ASSISTANT_KEY: 'voy-key', VOY_TOOLS_URL: 'https://assist.voy.test/v1/tools' });
   const app = makeApp({ voyClient: (e) => createVoyClient(e, { fetchImpl: voy.fetchImpl }) });
   await sync(app, env, [item({ code: 'VoyPost01', handle: 'designer' })]);
-  const save = (await call(app, env, '/api/socials/owner/threads/saves', { owner: true })).data.items[0];
-  await call(app, env, `/api/socials/owner/threads/saves/${save.id}`, { method: 'PATCH', owner: true, body: { nextStep: 'Try the palette tool on the WriMo docs header', gist: 'A palette generator for accessible color pairs' } });
-  const push = (body) => call(app, env, `/api/socials/owner/threads/saves/${save.id}/voy`, { method: 'POST', owner: true, body });
+  const save = (await call(app, env, '/socials/api/owner/threads/saves', { owner: true })).data.items[0];
+  await call(app, env, `/socials/api/owner/threads/saves/${save.id}`, { method: 'PATCH', owner: true, body: { nextStep: 'Try the palette tool on the WriMo docs header', gist: 'A palette generator for accessible color pairs' } });
+  const push = (body) => call(app, env, `/socials/api/owner/threads/saves/${save.id}/voy`, { method: 'POST', owner: true, body });
   return { voy, env, app, save, push };
 }
 
@@ -68,9 +68,9 @@ test('unknown targets and bad kinds are rejected; status reports link support', 
   assert.equal((await push({ kind: 'voy_task', spaceId: '99999999-9999-4999-8999-999999999999' })).status, 400);
   assert.equal((await push({ kind: 'voy_task', spaceId: SPACE, effortId: '99999999-9999-4999-8999-999999999999' })).status, 400);
   assert.equal((await push({ kind: 'tweet', spaceId: SPACE })).status, 400);
-  const targets = (await call(app, env, '/api/socials/owner/voy/targets', { owner: true })).data;
+  const targets = (await call(app, env, '/socials/api/owner/voy/targets', { owner: true })).data;
   assert.equal(targets.spaces[0].name, 'WriMo');
-  const status = (await call(app, env, '/api/socials/owner/status', { owner: true })).data;
+  const status = (await call(app, env, '/socials/api/owner/status', { owner: true })).data;
   assert.equal(status.voy.linkResources, true);
   assert.equal(status.configured.voy, true);
 });

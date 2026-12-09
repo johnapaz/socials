@@ -2,7 +2,7 @@
 // requests to the service worker, relays progress back, and posts harvests to the site's own API
 // from the page's origin (so Cloudflare Access sees an ordinary first-party request).
 (() => {
-  const PATH = '/api/socials/owner/threads/saves/sync';
+  const PATH = '/socials/api/owner/threads/saves/sync';
   document.documentElement.dataset.socialsExtension = chrome.runtime.getManifest().version;
 
   const toPage = (data) => window.postMessage({ source: 'socials-extension', ...data }, location.origin);

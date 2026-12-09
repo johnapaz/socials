@@ -1,4 +1,6 @@
-# 0001 — Architecture for johnapaz.com/threads
+# 0001 — Architecture for johnapaz.com/socials
+
+> The production address was later decided as `johnapaz.com/socials`, with every path under `/socials/`: see [0002](0002-production-address.md). Paths below are updated; the hosting options are kept as the record of what was weighed.
 
 - Status: accepted for build; two items await John (see [Open decisions](#open-decisions-for-john))
 - Date: 2026-12-09
@@ -32,10 +34,10 @@ These are settled and not reopened here: public shelf with private actions; sync
 New private monorepo **`johnapaz/socials`**:
 
 - `worker/` — a Cloudflare Worker in plain ES modules (like Voy and the site's admin Worker), using D1 for storage, a cron trigger for the feed, and static assets for the front end. Its only runtime dependencies are `@anthropic-ai/sdk` and `zod` for enrichment.
-- `web/threads/` — the `/threads` front end: dependency-free HTML, CSS and JavaScript served by the Worker.
+- `web/socials/` — the `/socials/` front end: dependency-free HTML, CSS and JavaScript served by the Worker.
 - `extension/` — a private Chrome MV3 extension, loaded unpacked, that does the Saved-page sync in John's own browser.
 
-The Worker doesn't depend on its hostname. Every path lives under `/threads` and `/api/socials/`, so it can serve `socials.johnapaz.com` now and `johnapaz.com/threads*` later, after a route change and no code change.
+The Worker doesn't depend on its hostname. Every path lives under `/socials/`, so the same code serves staging on workers.dev and production on `johnapaz.com/socials`.
 
 ### Hosting: subdomain first, apex route when John approves
 
@@ -45,8 +47,8 @@ The Worker doesn't depend on its hostname. Every path lives under `/threads` and
 
 ### Auth: Cloudflare Access cookie, verified again in the Worker
 
-- One Access application, **"Socials owner"**, owner-only (John's email; one-time PIN or Google), with a 24 h session. It covers the paths `<host>/api/socials/owner` and `<host>/threads/signin`. Public paths stay open.
-- Access sets `CF_Authorization` for the hostname, so after signing in at `/threads/signin`, the public `/threads` page and `/api/socials/me` also receive the cookie. The Worker **verifies the JWT itself** (RS256 against the team's published keys, issuer, audience, expiry and owner email) on every owner route, and optionally on `/api/socials/me`. If Access is misconfigured, owner routes fail closed.
+- One Access application, **"Socials owner"**, owner-only (John's email; one-time PIN or Google), with a 24 h session. It covers the paths `<host>/socials/api/owner` and `<host>/socials/signin`. Public paths stay open.
+- Access sets `CF_Authorization` for the hostname, so after signing in at `/socials/signin`, the public `/socials/` page and `/socials/api/me` also receive the cookie. The Worker **verifies the JWT itself** (RS256 against the team's published keys, issuer, audience, expiry and owner email) on every owner route, and optionally on `/socials/api/me`. If Access is misconfigured, owner routes fail closed.
 - Writes require JSON and an allowed `Origin`: the site origin, or a `chrome-extension://` origin for the extension's sync endpoint. A JSON body from another site triggers a CORS preflight that the Worker never approves.
 - No tokens for John. The extension rides the same Access cookie: it posts through the open site tab (first-party), or from its service worker with `credentials: "include"` when no site tab is open.
 
@@ -63,7 +65,7 @@ The Worker doesn't depend on its hostname. Every path lives under `/threads` and
 
 - The content script on `threads.com/saved` harvests `a[href*="/post/"]` that contain a `time[datetime]`. It scrolls the real scroll container, harvests on every step, waits at least 2.5 s per step, and stops only after 8 empty rounds at the bottom. **Quick** sync (the top ~20, every load) and **full** sync (to the end, at most once every 10 minutes, or whenever the URL has `#sync`).
 - Only a **complete** full sync can mark removals. If a "complete" harvest finds fewer than half the active saves, removals are skipped and the run records why, so a half-loaded page can't wipe the list.
-- The **Sync** button on `/threads` asks the extension, through a bridge content script on the site, to open `threads.com/saved#sync`. The tab opens in the foreground: hidden tabs don't render or lazy-load reliably, and John can watch it work. The extension runs the full sync, posts the result, tells the site tab, closes the tab it opened and returns to the site. The site also polls `sync_runs` as a fallback.
+- The **Sync** button on `/socials/` asks the extension, through a bridge content script on the site, to open `threads.com/saved#sync`. The tab opens in the foreground: hidden tabs don't render or lazy-load reliably, and John can watch it work. The extension runs the full sync, posts the result, tells the site tab, closes the tab it opened and returns to the site. The site also polls `sync_runs` as a fallback.
 - The harvest is posted **through the open site tab** (the bridge makes a same-origin request, so Access sees an ordinary first-party request with its cookie). Only when no site tab is open does the service worker post directly with `credentials: "include"`. See [sync](../sync.md).
 - **Sync on load** (owner view): if the last sync is more than 6 h old and the extension's DOM marker is present, the same flow starts in the background. Without the extension (for example on the phone), the page shows the last-synced time and "Sync from your computer." It never fakes a sync.
 - No Threads credentials are stored anywhere. The harvest runs only in John's signed-in browser, at human pace.
@@ -95,7 +97,7 @@ Only Threads' official embed (`blockquote.text-post-media` plus `threads.com/emb
 
 ## Open decisions for John
 
-1. **Production address.** `socials.johnapaz.com` now (recommended; no change to the live site), or proxy the apex and serve `johnapaz.com/threads` (whole-site change).
+1. ~~**Production address.**~~ Decided: `johnapaz.com/socials` ([0002](0002-production-address.md)). Still open: the go-ahead to proxy the apex when production goes live.
 2. **Voy contract change.** Approve the `associateLink` command (link resources) in Voy, and decide whether work items should get an optional source URL or description.
 
 ## Bluesky next

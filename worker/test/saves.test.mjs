@@ -6,8 +6,8 @@ async function one() {
   const app = makeApp();
   const env = makeEnv();
   await sync(app, env, [item({ code: 'PatchMe01' }), item({ code: 'PatchMe02' })]);
-  const list = (await call(app, env, '/api/socials/owner/threads/saves', { owner: true })).data.items;
-  const patch = (id, body, options = {}) => call(app, env, `/api/socials/owner/threads/saves/${id}`, { method: 'PATCH', owner: true, body, ...options });
+  const list = (await call(app, env, '/socials/api/owner/threads/saves', { owner: true })).data.items;
+  const patch = (id, body, options = {}) => call(app, env, `/socials/api/owner/threads/saves/${id}`, { method: 'PATCH', owner: true, body, ...options });
   return { app, env, list, patch };
 }
 
@@ -45,22 +45,22 @@ test('theme rename merges across saves', async () => {
   const { app, env, list, patch } = await one();
   await patch(list[0].id, { themes: ['Design', 'ux'] });
   await patch(list[1].id, { themes: ['design tools', 'ux'] });
-  const r = await call(app, env, '/api/socials/owner/threads/themes/rename', { method: 'POST', owner: true, body: { from: 'design', to: 'design tools' } });
+  const r = await call(app, env, '/socials/api/owner/threads/themes/rename', { method: 'POST', owner: true, body: { from: 'design', to: 'design tools' } });
   assert.equal(r.data.changed, 1);
-  const after = (await call(app, env, '/api/socials/owner/threads/saves', { owner: true })).data.items;
+  const after = (await call(app, env, '/socials/api/owner/threads/saves', { owner: true })).data.items;
   assert.deepEqual(after.find((s) => s.id === list[0].id).meta.themes, ['design tools', 'ux']);
 });
 
 test('health, me and static routing', async () => {
   const { app, env } = await one();
-  const health = await call(app, env, '/api/socials/health');
+  const health = await call(app, env, '/socials/api/health');
   assert.deepEqual(health.data, { ok: true, version: 'dev', environment: 'test' });
-  assert.equal((await call(app, env, '/api/socials/me')).data.owner, false);
-  assert.equal((await call(app, env, '/api/socials/me', { owner: true })).data.owner, true);
-  const root = await app.handler.fetch(new Request('http://localhost:8787/threads'), env, { waitUntil() {} });
+  assert.equal((await call(app, env, '/socials/api/me')).data.owner, false);
+  assert.equal((await call(app, env, '/socials/api/me', { owner: true })).data.owner, true);
+  const root = await app.handler.fetch(new Request('http://localhost:8787/socials'), env, { waitUntil() {} });
   assert.equal(root.status, 302);
-  assert.equal(root.headers.get('location'), 'http://localhost:8787/threads/');
-  const signin = await app.handler.fetch(new Request('http://localhost:8787/threads/signin'), env, { waitUntil() {} });
-  assert.equal(signin.headers.get('location'), 'http://localhost:8787/threads/?signedin=1');
-  assert.equal((await call(app, env, '/api/socials/nope')).status, 404);
+  assert.equal(root.headers.get('location'), 'http://localhost:8787/socials/');
+  const signin = await app.handler.fetch(new Request('http://localhost:8787/socials/signin'), env, { waitUntil() {} });
+  assert.equal(signin.headers.get('location'), 'http://localhost:8787/socials/?signedin=1');
+  assert.equal((await call(app, env, '/socials/api/nope')).status, 404);
 });

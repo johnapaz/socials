@@ -1,5 +1,5 @@
 // Security headers for HTML pages served from ASSETS.
-// The hash covers the inline appearance script in web/threads/index.html; a test
+// The hash covers the inline appearance script in web/socials/index.html; a test
 // recomputes it so an edit to that script cannot silently break the page.
 export const INLINE_SCRIPT_HASH = 'sha256-17VCvPXZpGZ998uzajaIgXeruCGXytAbIKi5ie9eisA=';
 

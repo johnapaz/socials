@@ -1,4 +1,4 @@
-// Owner identification. Cloudflare Access protects /api/socials/owner/* and /threads/signin at the edge;
+// Owner identification. Cloudflare Access protects /socials/api/owner/* and /socials/signin at the edge;
 // this module is the second layer and fails closed.
 //
 // mode "access" (default): verify the Access JWT (Cf-Access-Jwt-Assertion header, else the CF_Authorization

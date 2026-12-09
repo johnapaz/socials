@@ -16,12 +16,12 @@ Secrets John manages, all set once: `THREADS_TOKEN` (refreshed by the Worker aft
 | Resource | Staging | Production |
 | --- | --- | --- |
 | D1 database | `socials-staging` | `socials-production` |
-| Worker | `socials-staging` on `socials-staging.johnapaz.workers.dev` | `socials` on `socials.johnapaz.com` (custom domain, after John chooses the address) |
-| Access application | **Socials staging**: the whole hostname, John's email only | **Socials owner**: paths `socials.johnapaz.com/api/socials/owner` and `socials.johnapaz.com/threads/signin`, John's email only |
+| Worker | `socials-staging` on `socials-staging.johnapaz.workers.dev` | `socials` on the routes `johnapaz.com/socials` and `johnapaz.com/socials/*` (needs the apex proxied: [ADR 0002](decisions/0002-production-address.md)) |
+| Access application | **Socials staging**: the whole hostname, John's email only | **Socials owner**: paths `johnapaz.com/socials/api/owner` and `johnapaz.com/socials/signin`, John's email only |
 
-Each environment also gets a small **Bypass** Access application for the single path `<host>/api/socials/health`. That path returns only `{ok, version, environment}`, so the deploy workflow can confirm the served version without a token.
+Each environment also gets a small **Bypass** Access application for the single path `<host>/socials/api/health`. That path returns only `{ok, version, environment}`, so the deploy workflow can confirm the served version without a token.
 
-**Staging is created** (2026-12-09): D1 `socials-staging`, the Access apps "Socials staging" and "Socials staging health (bypass)". Their IDs are in `wrangler.jsonc`. Production waits on John's choice of address.
+**Staging is created** (2026-12-09): D1 `socials-staging`, the Access apps "Socials staging" and "Socials staging health (bypass)". Their IDs are in `wrangler.jsonc`. The staging bypass was moved to `/socials/api/health` when the paths moved. Production waits on the apex switch (ADR 0002).
 
 Put each database's ID into `worker/wrangler.jsonc` (`database_id`) and each Access application's audience tag into `ACCESS_AUD`. `npm run check` with `CHECK_DEPLOY=staging` (or `production`) refuses to deploy while a `REPLACE_WITH_…` placeholder remains. Session length: 24 h. Set the application's cookie `SameSite` to **None** (or Lax) so the extension's direct posts carry it.
 
@@ -56,7 +56,7 @@ In Voy, open **Participation** and tap **Create key**. Name it "Socials". The ke
 
 ## 7. Check it works
 
-1. Open `https://socials-staging.johnapaz.workers.dev/threads/` and sign in through Access.
+1. Open `https://socials-staging.johnapaz.workers.dev/socials/` and sign in through Access.
 2. **Saved** → **Sync**. A Threads tab opens on your Saved posts, scrolls for a while, then closes. The bar shows "Sync finished: N found, M new." The first sync of a long list takes a few minutes; later ones stop as soon as they reach the end.
 3. Within a minute, cards show a gist, a next step and themes (needs step 4).
 4. On a card: **Make task** → **Create task**. Then follow "In Voy ↗" to see it (needs step 5).

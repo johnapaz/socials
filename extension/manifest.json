@@ -28,9 +28,9 @@
   "host_permissions": [
     "https://www.threads.com/*",
     "https://www.threads.net/*",
-    "https://socials.johnapaz.com/*",
-    "https://socials-staging.johnapaz.workers.dev/*",
-    "http://localhost/*"
+    "https://johnapaz.com/socials/*",
+    "https://socials-staging.johnapaz.workers.dev/socials/*",
+    "http://localhost/socials/*"
   ],
   "content_scripts": [
     {
@@ -45,9 +45,9 @@
     },
     {
       "matches": [
-        "https://socials.johnapaz.com/*",
-        "https://socials-staging.johnapaz.workers.dev/*",
-        "http://localhost/*"
+        "https://johnapaz.com/socials/*",
+        "https://socials-staging.johnapaz.workers.dev/socials/*",
+        "http://localhost/socials/*"
       ],
       "js": [
         "bridge.js"

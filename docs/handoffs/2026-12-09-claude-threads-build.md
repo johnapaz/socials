@@ -1,4 +1,4 @@
-# 2026-12-09 — Claude — johnapaz.com/threads first build
+# 2026-12-09 — Claude — johnapaz.com/socials first build
 
 Agent: claude · Branch `claude/fervent-brown-zqgio8` · [johnapaz/socials#1](https://github.com/johnapaz/socials/pull/1) · Voy [johnapaz/voy#150](https://github.com/johnapaz/voy/pull/150) (issue [johnapaz/voy#149](https://github.com/johnapaz/voy/issues/149))
 
@@ -8,7 +8,7 @@ Agent: claude · Branch `claude/fervent-brown-zqgio8` · [johnapaz/socials#1](ht
 - **Checks**, run in the cloud container. GitHub CI passes `npm run check`, `npm test` and the browser and Lighthouse jobs; the CI run on #1 succeeded.
   - `npm run check`: passed.
   - `npm test`: 42 passed.
-  - `npm run test:browser`: 27 passed. The real extension's Sync flow finishes end to end in about 24 s against a synthetic Threads page.
+  - `npm run test:browser`: 28 passed. The real extension's Sync flow finishes end to end in about 24 s against a synthetic Threads page.
   - `npm run test:lighthouse`: accessibility 100 on all six pages.
 - **Voy `associateLink`** ([#150](https://github.com/johnapaz/voy/pull/150)):
   - Backend tests: 170 of 172 pass. The 2 failures also fail on `main` in a shallow clone.
@@ -31,10 +31,12 @@ Agent: claude · Branch `claude/fervent-brown-zqgio8` · [johnapaz/socials#1](ht
   - Toolbox keys app store items by their own id (Play, App Store, Chrome Web Store, Figma Community, scoped npm).
   - Failed summaries back off (1 h doubling to a week, migration `0002_enrich_attempts`) behind never-tried saves, so refused posts never starve the queue.
   - Voy #150: link keys keep path and query case.
+  - The 10-minute full-sync limit starts when a full harvest is allowed to scroll, so closed, incomplete or failed runs count too.
+- **Production address** (John, 2026-12-09): `johnapaz.com/socials`. Every path moved under `/socials/` (page, sign-in, API), and the extension only bridges and accepts Sync requests under `/socials/`. See [ADR 0002](../decisions/0002-production-address.md). The staging health bypass app was moved to `/socials/api/health`.
 - **Cloudflare, created 2026-12-09:**
   - D1 database `socials-staging` (`937ac522-…`).
   - Access app "Socials staging": the whole `socials-staging.johnapaz.workers.dev`, John only, 24 h. Its AUD is in `wrangler.jsonc`.
-  - Access app "Socials staging health (bypass)": `/api/socials/health` only.
+  - Access app "Socials staging health (bypass)": `/socials/api/health` only (moved from `/api/socials/health` with the path change).
 
 ## Not done, and why
 
@@ -43,7 +45,7 @@ Agent: claude · Branch `claude/fervent-brown-zqgio8` · [johnapaz/socials#1](ht
 | Staging deploy | Repository secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` (John). Once they're set, merging to `main`, or running **Deploy** by hand, migrates D1, deploys, and checks the served version. |
 | Feed data, summaries, Voy push on staging | Worker secrets `THREADS_TOKEN`, `ANTHROPIC_API_KEY`, `VOY_ASSISTANT_KEY` ([setup](../setup.md) steps 3–5). |
 | Add as resource | Merge and release of Voy #150 (owner decision: Voy contract change). |
-| Production | John's choice of address (`socials.johnapaz.com` recommended; the apex `/threads` is a whole-site proxy change), then a production D1 and Access app. |
+| Production | Address decided: `johnapaz.com/socials` ([ADR 0002](../decisions/0002-production-address.md)). Needs John's go-ahead to proxy the apex records (whole-site change), then a production D1 and Access apps. |
 | Real-world sync | Loading the extension in John's Chrome. Never run against the real threads.com yet. |
 
 ## Unverified

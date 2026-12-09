@@ -1,4 +1,4 @@
-// Feed tab: John's own Threads posts, from /api/socials/public/threads/*.
+// Feed tab: John's own Threads posts, from /socials/api/public/threads/*.
 import { ago, api, h, replace, time } from './dom.js';
 
 const MEDIA_LABEL = { IMAGE: 'Image', VIDEO: 'Video', CAROUSEL_ALBUM: 'Carousel', TEXT_POST: null, AUDIO: 'Audio' };
@@ -45,7 +45,7 @@ export function createFeed({ isOwner }) {
     if (reset) offset = 0;
     try {
       const q = new URLSearchParams({ ...params(), offset: String(offset), limit: '20' });
-      const data = await api(`/api/socials/public/threads/feed?${q}`, { signal: mine.signal });
+      const data = await api(`/socials/api/public/threads/feed?${q}`, { signal: mine.signal });
       if (pending !== mine) return;
       const cards = data.items.map(postCard);
       if (reset) replace(list, cards);
@@ -80,7 +80,7 @@ export function createFeed({ isOwner }) {
 
   async function loadStats() {
     try {
-      const s = await api('/api/socials/public/threads/stats');
+      const s = await api('/socials/api/public/threads/stats');
       const max = Math.max(s.goal, ...s.weeks.map((w) => w.posts));
       const goalText = `${s.thisWeek} of ${s.goal} posts this week`;
       replace(

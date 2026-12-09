@@ -28,7 +28,7 @@
     "production": {
       "name": "socials",
       "workers_dev": false,
-      "routes": [{ "pattern": "socials.johnapaz.com", "custom_domain": true }],
+      "routes": [{ "pattern": "johnapaz.com/socials", "zone_name": "johnapaz.com" }, { "pattern": "johnapaz.com/socials/*", "zone_name": "johnapaz.com" }],
       "d1_databases": [
         { "binding": "DB", "database_name": "socials-production", "database_id": "REPLACE_WITH_PRODUCTION_D1_ID", "migrations_dir": "migrations" }
       ],

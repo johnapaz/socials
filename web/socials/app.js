@@ -76,7 +76,7 @@ window.addEventListener('hashchange', () => activate(location.hash === '#saved' 
 function renderWho() {
   const who = document.getElementById('who');
   if (!state.owner) {
-    replace(who, h('a', { href: '/threads/signin', class: 'small' }, 'Sign in'));
+    replace(who, h('a', { href: '/socials/signin', class: 'small' }, 'Sign in'));
     return;
   }
   replace(
@@ -102,7 +102,7 @@ function renderWho() {
 
 async function init() {
   try {
-    const me = await api('/api/socials/me');
+    const me = await api('/socials/api/me');
     state.owner = !!me.owner;
     state.environment = me.environment;
   } catch {

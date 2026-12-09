@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { normalizeItem, parsePostUrl, unwrapLink } from '../src/normalize.mjs';
 import { EXT_ID, call, item, makeApp, makeEnv, sync } from './helpers.mjs';
 
-const saves = async (app, env, q = '') => (await call(app, env, `/api/socials/owner/threads/saves${q}`, { owner: true })).data.items;
+const saves = async (app, env, q = '') => (await call(app, env, `/socials/api/owner/threads/saves${q}`, { owner: true })).data.items;
 
 test('normalises post URLs and unwraps outbound links', () => {
   assert.deepEqual(parsePostUrl('https://www.threads.net/@john.paz/post/DAbc123x?xmt=1'), { code: 'DAbc123x', handle: 'john.paz', url: 'https://www.threads.com/@john.paz/post/DAbc123x' });
@@ -64,7 +64,7 @@ test('a "complete" harvest that finds too few saves skips removals', async () =>
   const r = await sync(app, env, first.slice(0, 5));
   assert.equal(r.data.removed, 0);
   assert.match(r.data.note, /partial harvest/);
-  const runs = (await call(app, env, '/api/socials/owner/threads/sync-runs', { owner: true })).data.items;
+  const runs = (await call(app, env, '/socials/api/owner/threads/sync-runs', { owner: true })).data.items;
   assert.equal(runs[0].complete, false);
   assert.match(runs[0].error, /removals skipped/);
 });
@@ -87,15 +87,15 @@ test('sync rejects bad payloads and foreign origins, accepts the extension', asy
   const app = makeApp();
   const env = makeEnv();
   const body = { mode: 'quick', items: [item()] };
-  const post = (options) => call(app, env, '/api/socials/owner/threads/saves/sync', { method: 'POST', owner: true, body, ...options });
+  const post = (options) => call(app, env, '/socials/api/owner/threads/saves/sync', { method: 'POST', owner: true, body, ...options });
   assert.equal((await post({ origin: 'https://evil.example' })).status, 403);
   assert.equal((await post({ origin: null })).status, 403);
   assert.equal((await post({ origin: 'chrome-extension://zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz' })).status, 403);
   assert.equal((await post({ origin: `chrome-extension://${EXT_ID}` })).status, 200);
   assert.equal((await post({ owner: false })).status, 401);
-  assert.equal((await call(app, env, '/api/socials/owner/threads/saves/sync', { method: 'POST', owner: true, body: { mode: 'sideways', items: [] } })).status, 400);
+  assert.equal((await call(app, env, '/socials/api/owner/threads/saves/sync', { method: 'POST', owner: true, body: { mode: 'sideways', items: [] } })).status, 400);
   const notJson = await app.handler.fetch(
-    new Request('http://localhost:8787/api/socials/owner/threads/saves/sync', { method: 'POST', headers: { cookie: 'socials_dev_owner=1', origin: 'http://localhost:8787', 'content-type': 'text/plain' }, body: '{}' }),
+    new Request('http://localhost:8787/socials/api/owner/threads/saves/sync', { method: 'POST', headers: { cookie: 'socials_dev_owner=1', origin: 'http://localhost:8787', 'content-type': 'text/plain' }, body: '{}' }),
     env,
     { waitUntil() {} },
   );

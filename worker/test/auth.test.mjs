@@ -34,7 +34,7 @@ async function setup(envOverrides = {}) {
   };
   const auth = createAuth({ AUTH_MODE: 'access', OWNER_EMAIL: OWNER, ACCESS_TEAM_DOMAIN: TEAM, ACCESS_AUD: AUD, ...envOverrides }, { fetchImpl, nowSeconds: () => NOW });
   const req = (token, { header = true, host = 'socials.example.com' } = {}) =>
-    new Request(`https://${host}/api/socials/owner/status`, { headers: token ? (header ? { 'cf-access-jwt-assertion': token } : { cookie: `x=1; CF_Authorization=${token}` }) : {} });
+    new Request(`https://${host}/socials/api/owner/status`, { headers: token ? (header ? { 'cf-access-jwt-assertion': token } : { cookie: `x=1; CF_Authorization=${token}` }) : {} });
   return { pair, other, auth, req };
 }
 
@@ -74,8 +74,8 @@ test('fails closed without configuration', async () => {
 
 test('local-dev mode only answers on localhost', async () => {
   const auth = createAuth({ AUTH_MODE: 'local-dev', OWNER_EMAIL: OWNER });
-  const local = new Request('http://localhost:8787/api/socials/owner/status', { headers: { cookie: 'socials_dev_owner=1' } });
-  const remote = new Request('https://socials.example.com/api/socials/owner/status', { headers: { cookie: 'socials_dev_owner=1' } });
+  const local = new Request('http://localhost:8787/socials/api/owner/status', { headers: { cookie: 'socials_dev_owner=1' } });
+  const remote = new Request('https://socials.example.com/socials/api/owner/status', { headers: { cookie: 'socials_dev_owner=1' } });
   assert.deepEqual(await auth.requireOwner(local), { email: OWNER });
   await rejects(auth.requireOwner(remote), 403);
   await rejects(auth.requireOwner(new Request('http://localhost:8787/x')), 401);
@@ -91,7 +91,7 @@ test('signing keys are cached across requests and auth instances, and refetched 
     return new Response(JSON.stringify({ keys: published }), { status: 200 });
   };
   const env = { AUTH_MODE: 'access', OWNER_EMAIL: OWNER, ACCESS_TEAM_DOMAIN: TEAM, ACCESS_AUD: AUD };
-  const req = (token) => new Request('https://socials.example.com/api/socials/owner/status', { headers: { 'cf-access-jwt-assertion': token } });
+  const req = (token) => new Request('https://socials.example.com/socials/api/owner/status', { headers: { 'cf-access-jwt-assertion': token } });
   const token1 = await sign(k1.pair, 'k1', good());
   // A new auth per request, as the Worker does; concurrent first requests share one download.
   await Promise.all([1, 2, 3].map(() => createAuth(env, { fetchImpl, nowSeconds: () => NOW }).requireOwner(req(token1))));

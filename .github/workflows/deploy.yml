@@ -47,9 +47,9 @@ jobs:
         run: npx wrangler deploy --env $TARGET --var VERSION:${{ github.sha }}
       - name: Check the served version
         run: |
-          if [ "$TARGET" = production ]; then host=https://socials.johnapaz.com; else host=https://socials-staging.johnapaz.workers.dev; fi
+          if [ "$TARGET" = production ]; then host=https://johnapaz.com; else host=https://socials-staging.johnapaz.workers.dev; fi
           for i in 1 2 3 4 5 6; do
-            body=$(curl -fsS "$host/api/socials/health" || true)
+            body=$(curl -fsS "$host/socials/api/health" || true)
             echo "$body"
             if echo "$body" | grep -q '"version":"${{ github.sha }}"'; then exit 0; fi
             sleep 10

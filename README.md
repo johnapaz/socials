@@ -1,4 +1,4 @@
-# Socials — johnapaz.com/threads
+# Socials — johnapaz.com/socials
 
 John's Threads, on his own site. Two tabs:
 
@@ -13,14 +13,14 @@ Branded with johnapaz.com's canyon palette (Light, Dark, Darker), built for the 
 
 | Path | What |
 | --- | --- |
-| `worker/` | Cloudflare Worker (plain ES modules) + D1. API under `/api/socials/`, pages under `/threads/`. Cron: Threads token refresh, feed pull, enrichment. |
-| `web/threads/` | Front end: HTML, CSS and JavaScript with no build step or dependencies. |
+| `worker/` | Cloudflare Worker (plain ES modules) + D1. Everything under `/socials/`: the page at `/socials/`, the API at `/socials/api/` ([ADR 0002](docs/decisions/0002-production-address.md)). Cron: Threads token refresh, feed pull, enrichment. |
+| `web/socials/` | Front end: HTML, CSS and JavaScript with no build step or dependencies. |
 | `extension/` | Chrome MV3 extension (loaded unpacked) that syncs `threads.com/saved` in John's browser. |
 | `docs/` | [Architecture decision](docs/decisions/0001-architecture.md), [one-time setup](docs/setup.md), [how sync works](docs/sync.md), [handoffs](docs/handoffs/). |
 
 ## Privacy model
 
-- Public routes (`/api/socials/public/*`) return only John's own posts, and for saves: the URL, handle, John's public note and themes. Scraped text, gists, next steps, statuses, notes, project matches and Voy actions are owner-only. `worker/test/privacy.test.mjs` and `worker/browser/ui.test.mjs` plant a sentinel in every private field and check that no public response or rendered page contains it.
+- Public routes (`/socials/api/public/*`) return only John's own posts, and for saves: the URL, handle, John's public note and themes. Scraped text, gists, next steps, statuses, notes, project matches and Voy actions are owner-only. `worker/test/privacy.test.mjs` and `worker/browser/ui.test.mjs` plant a sentinel in every private field and check that no public response or rendered page contains it.
 - Owner routes need Cloudflare Access, and the Worker re-verifies the Access JWT (signature, issuer, audience, expiry, owner email). Writes require JSON and an allowed `Origin`.
 - No Threads credentials are stored anywhere. Sync runs only in John's signed-in browser, when he presses Sync or opens the page, at human pace.
 
@@ -36,7 +36,7 @@ cd worker && npm ci
 npm run dev
 ```
 
-That serves `http://localhost:8787/threads/` with synthetic data, a fake Voy and a fake summariser, so no keys are needed. Sign in as owner at `/threads/signin` (local only).
+That serves `http://localhost:8787/socials/` with synthetic data, a fake Voy and a fake summariser, so no keys are needed. Sign in as owner at `/socials/signin` (local only).
 
 | Command (in `worker/`) | Checks |
 | --- | --- |
@@ -49,7 +49,7 @@ Browser tests use Playwright's Chromium. CI installs it; cloud agent containers 
 
 ## Deploy
 
-`.github/workflows/deploy.yml`: pushes to `main` deploy staging (`socials-staging.johnapaz.workers.dev`, all behind Access). Production is a manual run of the same workflow with `environment: production`. Both apply D1 migrations first and check the deployed version afterwards. One-time steps are in [setup](docs/setup.md).
+`.github/workflows/deploy.yml`: pushes to `main` deploy staging (`socials-staging.johnapaz.workers.dev`, all behind Access). Production (`johnapaz.com/socials`) is a manual run of the same workflow with `environment: production`, after the apex switch in [ADR 0002](docs/decisions/0002-production-address.md). Both apply D1 migrations first and check the deployed version afterwards. One-time steps are in [setup](docs/setup.md).
 
 ## Bluesky plan
 

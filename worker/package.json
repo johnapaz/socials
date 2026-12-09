@@ -2,7 +2,7 @@
   "name": "socials-worker",
   "private": true,
   "type": "module",
-  "description": "Cloudflare Worker for johnapaz.com/threads (feed, Saved workspace, Voy actions)",
+  "description": "Cloudflare Worker for johnapaz.com/socials (Threads feed, Saved workspace, Voy actions)",
   "engines": {
     "node": ">=22.5"
   },
