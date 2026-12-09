@@ -57,7 +57,7 @@ export function createSaved({ root, mode, onSignedOut }) {
     theme: null,
     includeRemoved: false,
     deck: null,
-    deckIndex: 0,
+    deckSeen: new Set(), // cards acted on or skipped this deck; others stay, even when a search hid them
     toolbox: null,
     syncing: null,
     lastRunId: 0,
@@ -140,7 +140,7 @@ export function createSaved({ root, mode, onSignedOut }) {
       if (dialog.open) dialog.close();
       if (id === 'detail-dialog') replace(document.getElementById('detail-dialog-body'));
     }
-    Object.assign(state, { saves: [], status: null, targets: null, toolbox: null, deck: null, deckIndex: 0, selectedId: null, loaded: false });
+    Object.assign(state, { saves: [], status: null, targets: null, toolbox: null, deck: null, deckSeen: new Set(), selectedId: null, loaded: false });
     for (const key of Object.keys(els)) delete els[key];
     onSignedOut?.();
     renderPublic();
@@ -519,17 +519,17 @@ export function createSaved({ root, mode, onSignedOut }) {
       const now = Date.now();
       const candidates = state.saves.filter((s) => !s.removedAt && ['inbox', 'to-try'].includes(s.meta.status) && !isSnoozed(s, now));
       state.deck = [...shuffle(candidates.filter((s) => s.meta.status === 'to-try')), ...shuffle(candidates.filter((s) => s.meta.status === 'inbox'))].map((s) => s.id);
-      state.deckIndex = 0;
+      state.deckSeen = new Set();
     }
     const narrowed = !!(state.q.trim() || state.theme);
     const matches = new Set(filtered().map((s) => s.id));
-    const remaining = state.deck.slice(state.deckIndex).map(byId).filter((s) => s && matches.has(s.id) && ['inbox', 'to-try'].includes(s.meta.status) && !isSnoozed(s));
+    const remaining = state.deck.filter((id) => !state.deckSeen.has(id)).map(byId).filter((s) => s && matches.has(s.id) && ['inbox', 'to-try'].includes(s.meta.status) && !isSnoozed(s));
     const save = remaining[0];
     if (!save && narrowed) return h('div', { class: 'empty' }, h('h2', {}, 'No cards match'), h('p', {}, 'Nothing left in the deck matches this search. Clear it to see the rest.'));
     if (!save) return h('div', { class: 'empty' }, h('h2', {}, 'Deck cleared'), h('p', {}, 'Nothing in Inbox or To try right now. Snoozed cards come back on their date.'), h('button', { type: 'button', onclick: () => ((state.deck = null), renderView()) }, 'Shuffle again'));
     const next = (statusBody, message) => async () => {
       if (await patch(save, statusBody, message)) {
-        state.deckIndex = state.deck.indexOf(save.id) + 1;
+        state.deckSeen.add(save.id);
         renderView();
         els.view.querySelector('.deck .card')?.focus();
       }
@@ -559,7 +559,7 @@ export function createSaved({ root, mode, onSignedOut }) {
         h('button', { type: 'button', onclick: next({ status: 'let-go' }, 'Let go') }, 'Let go'),
         task ? h('span', { class: 'small' }, voyLink(task)) : h('button', { type: 'button', disabled: !voyReady, onclick: () => openVoy(save, 'voy_task') }, 'Make task'),
         resource ? h('span', { class: 'small' }, voyLink(resource)) : h('button', { type: 'button', disabled: !voyReady || state.status?.voy.linkResources === false, onclick: () => openVoy(save, 'voy_resource') }, 'Add resource'),
-        h('button', { type: 'button', class: 'quiet', onclick: () => ((state.deckIndex = state.deck.indexOf(save.id) + 1), renderView()) }, 'Skip'),
+        h('button', { type: 'button', class: 'quiet', onclick: () => (state.deckSeen.add(save.id), renderView()) }, 'Skip'),
       ),
     );
   }

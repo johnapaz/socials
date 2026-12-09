@@ -166,6 +166,30 @@ test('search narrows the deck, and clearing it brings the cards back', async () 
   await context.close();
 });
 
+test('acting on a card found by search leaves the cards it skipped over in the deck', async () => {
+  const { page, context } = await open({ owner: true, hash: '#saved' });
+  await page.getByText('Deck', { exact: true }).click();
+  const total = async () => Number((await page.locator('.deck-count').textContent()).match(/\d+/)[0]);
+  const before = await total();
+  const first = (await page.locator('.deck .gist').textContent()).trim();
+  // Pick a deck card other than the first whose gist no other save shares, so search finds only it.
+  const target = await page.evaluate(async (first) => {
+    const { items } = await (await fetch('/api/socials/owner/threads/saves')).json();
+    const gists = items.map((s) => s.meta.gist);
+    return items.find((s) => !s.removedAt && ['inbox', 'to-try'].includes(s.meta.status) && !s.meta.snoozeUntil && s.meta.gist && s.meta.gist !== first && gists.filter((g) => g === s.meta.gist).length === 1)?.meta.gist;
+  }, first);
+  assert.ok(target, 'a second deck card exists');
+  const search = page.getByRole('searchbox', { name: 'Search saved posts' });
+  await search.fill(target);
+  assert.equal((await page.locator('.deck .gist').textContent()).trim(), target);
+  await page.getByRole('button', { name: 'Skip' }).click();
+  await search.fill('');
+  await page.locator('.deck .card').waitFor();
+  assert.equal(await total(), before - 1, 'only the skipped card left the deck');
+  assert.equal((await page.locator('.deck .gist').textContent()).trim(), first, 'the first card is still up next');
+  await context.close();
+});
+
 test('"View as visitor" hides the private workspace from the owner', async () => {
   const { page, context } = await open({ owner: true, hash: '#saved' });
   await page.locator('.syncbar').waitFor();

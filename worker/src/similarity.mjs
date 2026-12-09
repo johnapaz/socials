@@ -70,10 +70,25 @@ export function toolKey(tool) {
       const host = u.hostname.replace(/^www\./, '');
       const parts = u.pathname.split('/').filter(Boolean);
       if (host === 'github.com' && parts.length >= 2) return `github.com/${parts[0]}/${parts[1]}`.toLowerCase();
-      // A site's homepage and its deep pages are usually the same tool; keep the first path segment only
-      // for hosts that are collections of many tools.
-      const collections = new Set(['chromewebstore.google.com', 'apps.apple.com', 'play.google.com', 'figma.com', 'huggingface.co', 'npmjs.com', 'pypi.org', 'producthunt.com', 'vercel.app', 'github.io']);
-      if ([...collections].some((c) => host === c || host.endsWith(`.${c}`)) && parts.length) return `${host}/${parts.slice(0, 2).join('/')}`.toLowerCase();
+      // App stores and extension galleries: key by the item's own id, never by the store's path.
+      if (host === 'play.google.com' && u.searchParams.get('id')) return `play.google.com/${u.searchParams.get('id')}`;
+      if (host === 'apps.apple.com') {
+        const id = parts.find((p) => /^id\d+$/.test(p));
+        if (id) return `apps.apple.com/${id}`; // the same app in every country store
+      }
+      if (host === 'chromewebstore.google.com' || (host === 'chrome.google.com' && parts[0] === 'webstore')) {
+        const id = parts.find((p) => /^[a-p]{32}$/.test(p));
+        if (id) return `chromewebstore.google.com/${id}`;
+      }
+      if (host === 'figma.com' && parts[0] === 'community' && parts.length >= 3) return `figma.com/${parts.slice(0, 3).join('/')}`.toLowerCase();
+      if (host === 'npmjs.com' && parts[0] === 'package' && parts[1]) {
+        const name = parts[1].startsWith('@') ? parts.slice(1, 3).join('/') : parts[1];
+        return `npmjs.com/package/${name}`.toLowerCase();
+      }
+      // A site's homepage and its deep pages are usually the same tool; keep the first two path
+      // segments only for hosts that are collections of many tools.
+      const collections = new Set(['huggingface.co', 'pypi.org', 'producthunt.com']);
+      if (collections.has(host) && parts.length) return `${host}/${parts.slice(0, 2).join('/')}`.toLowerCase();
       return host.toLowerCase();
     } catch {
       /* fall through */

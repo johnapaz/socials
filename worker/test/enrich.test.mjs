@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { cleanEnrichment, enrichSaves } from '../src/enrich.mjs';
-import { buildToolbox } from '../src/similarity.mjs';
+import { buildToolbox, toolKey } from '../src/similarity.mjs';
 import { call, item, makeApp, makeEnv, sync } from './helpers.mjs';
 
 const SPACE = '11111111-1111-4111-8111-111111111111';
@@ -116,4 +116,32 @@ test('toolbox merges duplicates and canonical URLs', () => {
   assert.deepEqual(coolors.saves, [1, 2, 4]);
   assert.equal(coolors.mentions, 2, 'the duplicate pair counts once');
   assert.equal(box.find((t) => t.key === 'github.com/owner/repo').saves.length, 1);
+});
+
+test('toolbox keys keep each app store item distinct, and merge one item across its URLs', () => {
+  const key = (url) => toolKey({ name: 'x', url });
+  const distinct = [
+    'https://play.google.com/store/apps/details?id=com.example.notes',
+    'https://play.google.com/store/apps/details?id=com.example.paint',
+    'https://apps.apple.com/us/app/notes/id111111111',
+    'https://apps.apple.com/us/app/paint/id222222222',
+    'https://chromewebstore.google.com/detail/one/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+    'https://chromewebstore.google.com/detail/two/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',
+    'https://www.figma.com/community/plugin/123/palette',
+    'https://www.figma.com/community/plugin/456/icons',
+    'https://www.npmjs.com/package/@scope/one',
+    'https://www.npmjs.com/package/@scope/two',
+  ];
+  assert.equal(new Set(distinct.map(key)).size, distinct.length);
+  // The same item through another URL shape is one entry.
+  assert.equal(key('https://apps.apple.com/gb/app/notes-uk/id111111111?mt=8'), key(distinct[2]));
+  assert.equal(key('https://play.google.com/store/apps/details?id=com.example.notes&hl=es'), key(distinct[0]));
+  assert.equal(key('https://chrome.google.com/webstore/detail/one/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'), key(distinct[4]));
+  assert.equal(key('https://www.figma.com/community/plugin/123/palette/playground'), key(distinct[6]));
+  assert.equal(key('https://coolors.co/generate'), key('https://coolors.co/'));
+  const box = buildToolbox([
+    { id: 1, code: 'a', dupGroup: null, tools: [{ name: 'Notes', url: distinct[0] }], links: [] },
+    { id: 2, code: 'b', dupGroup: null, tools: [{ name: 'Paint', url: distinct[1] }], links: [] },
+  ]);
+  assert.equal(box.length, 2, 'two Play apps are two toolbox entries');
 });
