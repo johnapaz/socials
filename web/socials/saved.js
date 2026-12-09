@@ -178,13 +178,21 @@ export function createSaved({ root, mode, onSignedOut }) {
   }
 
   // ---------- Summary ----------
+  // When a save was last acted on: a status change to an acted-on status, or a Voy action completing.
+  // The weekly count and the overall "Acted on" count use the same definition.
+  function lastActedAt(save) {
+    const times = save.actions.filter((a) => a.state === 'done').map((a) => Date.parse(a.updatedAt ?? a.createdAt));
+    if (ACTED.has(save.meta.status) && save.meta.statusChangedAt) times.push(Date.parse(save.meta.statusChangedAt));
+    return Math.max(-Infinity, ...times.filter(Number.isFinite));
+  }
+
   function summary() {
     const active = state.saves.filter((s) => !s.removedAt);
     const now = Date.now();
     const monday = Date.parse(`${weekKey(new Date().toISOString())}T00:00:00`);
     const thisWeek = active.filter((s) => !s.backfill && Date.parse(s.firstSeenAt) >= monday).length;
     const acted = active.filter((s) => ACTED.has(s.meta.status) || s.actions.some((a) => a.state === 'done'));
-    const actedThisWeek = acted.filter((s) => s.meta.statusChangedAt && Date.parse(s.meta.statusChangedAt) >= monday).length;
+    const actedThisWeek = acted.filter((s) => lastActedAt(s) >= monday).length;
     const untouched = active.filter((s) => s.meta.status === 'inbox').sort((a, b) => savedAt(a).localeCompare(savedAt(b)))[0];
     const themeCounts = new Map();
     for (const s of active) for (const t of s.meta.themes) themeCounts.set(t, (themeCounts.get(t) ?? 0) + 1);
@@ -272,6 +280,33 @@ export function createSaved({ root, mode, onSignedOut }) {
     toast(result.note ? `${msg} ${result.note}` : msg);
     state.deck = null;
     renderAll();
+    watchEnrichment();
+  }
+
+  // A sync hands new saves to enrichment in the background (the response does not wait for the
+  // model), so keep reloading while cards are still waiting for a first summary: every 5 s for up to
+  // 3 minutes, stopping as soon as none is pending, on sign-out, or when a newer watch starts.
+  const ENRICH_POLL_MS = 5000;
+  const ENRICH_POLL_TRIES = 36;
+  const pendingSummary = (s) => !s.removedAt && !s.meta.enrichedAt && !s.meta.enrichError;
+  async function watchEnrichment() {
+    if (!state.status?.configured.anthropic || !state.saves.some(pendingSummary)) return;
+    const e = epoch;
+    const token = (state.enrichWatch = {});
+    for (let i = 0; i < ENRICH_POLL_TRIES; i++) {
+      await new Promise((r) => setTimeout(r, ENRICH_POLL_MS));
+      if (e !== epoch || state.enrichWatch !== token || mode() !== 'owner') return;
+      const before = state.saves.filter(pendingSummary).length;
+      try {
+        await loadOwner();
+      } catch {
+        continue;
+      }
+      if (e !== epoch || state.enrichWatch !== token) return;
+      const after = state.saves.filter(pendingSummary).length;
+      if (after !== before) renderAll({ keepDeck: true });
+      if (!after) return;
+    }
   }
 
   window.addEventListener('message', (event) => {

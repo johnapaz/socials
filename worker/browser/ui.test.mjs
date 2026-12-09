@@ -337,3 +337,52 @@ test('a refused single-card summary is shown as a failure, not as "Summary updat
   assert.equal(await page.locator('.detail-pane .gist, .detail-pane h2').first().textContent(), gist, 'the previous summary is kept');
   await context.close();
 });
+
+test('a card sent to Voy this week counts as acted on this week', async () => {
+  const pick = await dev.env.DB.prepare("SELECT s.id FROM saves s JOIN save_meta m ON m.save_id = s.id WHERE s.removed_at IS NULL AND m.status = 'inbox' AND s.id NOT IN (SELECT save_id FROM actions) ORDER BY s.id LIMIT 1").first();
+  const { page, context } = await open({ owner: true, hash: '#saved' });
+  const counts = async () => {
+    const tile = page.locator('.tile', { hasText: 'Acted on' });
+    const total = Number(await tile.locator('.value').textContent());
+    const week = Number((await tile.locator('.small').textContent()).match(/(\d+) this week/)[1]);
+    return { total, week };
+  };
+  try {
+    const before = await counts();
+    const now = new Date().toISOString();
+    // Sent to Voy as a task today; the card's status was not changed (still Inbox).
+    await dev.env.DB.prepare("INSERT INTO actions (save_id, kind, state, voy_id, created_at, updated_at) VALUES (?, 'voy_task', 'done', 'synthetic-task', ?, ?)").bind(pick.id, now, now).run();
+    await page.reload();
+    await page.locator('.tile', { hasText: 'Acted on' }).waitFor();
+    const after = await counts();
+    assert.equal(after.total, before.total + 1);
+    assert.equal(after.week, before.week + 1, 'the weekly count uses the same definition as the total');
+  } finally {
+    await dev.env.DB.prepare("DELETE FROM actions WHERE voy_id = 'synthetic-task'").run();
+    await context.close();
+  }
+});
+
+test('cards summarised in the background after a sync update without a reload', async () => {
+  const target = await dev.env.DB.prepare('SELECT save_id, gist, next_step, enriched_at FROM save_meta WHERE next_step IS NOT NULL ORDER BY save_id LIMIT 1').first();
+  await dev.env.DB.prepare('UPDATE save_meta SET gist = NULL, next_step = NULL, enriched_at = NULL, enrich_error = NULL WHERE save_id = ?').bind(target.save_id).run();
+  const { page, context } = await open({ owner: true, hash: '#saved' });
+  await page.route('**/socials/api/owner/status', async (route) => {
+    const response = await route.fetch();
+    const body = await response.json();
+    await route.fulfill({ response, json: { ...body, configured: { ...body.configured, anthropic: true } } });
+  });
+  try {
+    await page.reload();
+    await page.getByText('Board', { exact: true }).click();
+    // The extension reports a finished sync; its new card has no summary yet.
+    await page.evaluate(() => window.postMessage({ source: 'socials-extension', type: 'sync-done', summary: { found: 1, new: 1 } }, location.origin));
+    await page.getByText(/Sync finished: 1 found, 1 new/).first().waitFor();
+    // The model finishes in the background a moment later.
+    await dev.env.DB.prepare('UPDATE save_meta SET gist = ?, next_step = ?, enriched_at = ? WHERE save_id = ?').bind(target.gist, target.next_step, target.enriched_at ?? new Date().toISOString(), target.save_id).run();
+    await page.getByText(`Next: ${target.next_step}`).first().waitFor({ timeout: 15_000 });
+  } finally {
+    await dev.env.DB.prepare('UPDATE save_meta SET gist = ?, next_step = ?, enriched_at = ? WHERE save_id = ?').bind(target.gist, target.next_step, target.enriched_at, target.save_id).run();
+    await context.close();
+  }
+});

@@ -46,7 +46,7 @@ function ownerView(row, actions) {
       model: row.model,
       enrichError: row.enrich_error,
     },
-    actions: actions.filter((a) => a.save_id === row.id).map((a) => ({ kind: a.kind, state: a.state, voyId: a.voy_id, spaceId: a.voy_space_id, effortId: a.voy_effort_id, error: a.error, createdAt: a.created_at })),
+    actions: actions.filter((a) => a.save_id === row.id).map((a) => ({ kind: a.kind, state: a.state, voyId: a.voy_id, spaceId: a.voy_space_id, effortId: a.voy_effort_id, error: a.error, createdAt: a.created_at, updatedAt: a.updated_at })),
   };
 }
 
